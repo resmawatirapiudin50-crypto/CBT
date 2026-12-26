@@ -254,6 +254,7 @@
       font-weight: 500;
       margin: 8px 0 12px;
       min-height: 18px;
+      line-height: 1.5;
     }
     .note { font-size: 12px; color: var(--muted); line-height: 1.5; }
     .row-btns { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -1967,20 +1968,81 @@ service cloud.firestore {
     let DB = getSeedDB();
     window.DB = DB;
 
-    // ---------- Helper Mapel, Kunci Hasil & Pengacakan Soal ----------
+    // ---------- Helper Mapel, Bank Soal (Anti Beda Huruf Besar/Kecil & Spasi), & Kunci Hasil ----------
     function resultKey(user, mapel) {
       return sanitizeId(`${String(user || '').trim()}__${String(mapel || '').trim()}`);
     }
 
     function getAllMapelList() {
-      const set = new Set();
+      const map = new Map();
       Object.keys((DB.config && DB.config.mapelSettings) || {}).forEach(m => {
-        if (m && String(m).trim()) set.add(String(m).trim());
+        const clean = String(m || '').trim();
+        if (clean && !map.has(clean.toLowerCase())) map.set(clean.toLowerCase(), clean);
       });
       Object.keys(DB.banks || {}).forEach(m => {
-        if (m && String(m).trim()) set.add(String(m).trim());
+        const clean = String(m || '').trim();
+        if (clean && !map.has(clean.toLowerCase())) map.set(clean.toLowerCase(), clean);
       });
-      return Array.from(set);
+      return Array.from(map.values());
+    }
+
+    function findBankKey(mapel) {
+      const target = String(mapel || '').trim();
+      if (!target) return '';
+      const banks = DB.banks || {};
+      const exact = banks[target];
+      if (Array.isArray(exact) && exact.length > 0) return target;
+      const targetLow = target.toLowerCase();
+      const matches = Object.keys(banks).filter(k => String(k || '').trim().toLowerCase() === targetLow);
+      if (matches.length === 0) return target;
+      const nonEmpty = matches.find(k => Array.isArray(banks[k]) && banks[k].length > 0);
+      if (nonEmpty) return nonEmpty;
+      return Object.prototype.hasOwnProperty.call(banks, target) ? target : matches[0];
+    }
+
+    function getBankQuestions(mapel) {
+      const key = findBankKey(mapel);
+      const arr = key && DB.banks ? DB.banks[key] : null;
+      return Array.isArray(arr) ? arr : [];
+    }
+
+    function getBankDiagnostics(mapel, refDateISO = '') {
+      const ref = refDateISO || todayISO();
+      const allQs = getBankQuestions(mapel);
+      const total = allQs.length;
+      if (total === 0) {
+        return {
+          total: 0, activeNow: 0, inactive: 0, future: 0, earliestFuture: '',
+          message: `Belum ada soal pada Bank Soal "${mapel}" di Cloud (0 soal). Minta Admin upload Excel / tambah soal lalu klik "Upload ke Cloud" sampai status hijau Cloud.`
+        };
+      }
+      let activeNow = 0, inactive = 0, future = 0, earliestFuture = '';
+      allQs.forEach(q => {
+        if (q.aktif === false) {
+          inactive++;
+        } else if (q.tglAktif && q.tglAktif > ref) {
+          future++;
+          if (!earliestFuture || q.tglAktif < earliestFuture) earliestFuture = q.tglAktif;
+        } else {
+          activeNow++;
+        }
+      });
+      if (activeNow === 0 && inactive === total) {
+        return {
+          total, activeNow, inactive, future, earliestFuture,
+          message: `Ditemukan ${total} soal untuk "${mapel}", tetapi semuanya berstatus NONAKTIF. Minta Admin mencentang kolom Aktif (atau klik "Aktifkan Semua") di menu Bank Soal.`
+        };
+      }
+      if (activeNow === 0 && future > 0) {
+        return {
+          total, activeNow, inactive, future, earliestFuture,
+          message: `Ditemukan ${total} soal untuk "${mapel}", tetapi belum aktif hari ini (${ref}). Tanggal aktif paling awal: ${earliestFuture}. Minta Admin mengosongkan kolom Tgl Aktif di Bank Soal.`
+        };
+      }
+      return {
+        total, activeNow, inactive, future, earliestFuture,
+        message: `Belum ada soal aktif hari ini untuk "${mapel}" (Total: ${total}, Nonaktif: ${inactive}, Terjadwal: ${future}).`
+      };
     }
 
     function getInitialTokenMapel(mapel) {
@@ -2000,6 +2062,8 @@ service cloud.firestore {
       if (!DB.config.mapelSettings) DB.config.mapelSettings = {};
       const key = String(mapel || '').trim() || 'Matematika';
       if (!DB.config.mapelSettings[key]) {
+        const ciKey = Object.keys(DB.config.mapelSettings).find(k => k.trim().toLowerCase() === key.toLowerCase());
+        if (ciKey) return DB.config.mapelSettings[ciKey];
         DB.config.mapelSettings[key] = getDefaultMapelCfg(key);
       }
       if (!DB.config.mapelSettings[key].tokenAwal) {
@@ -2488,6 +2552,7 @@ service cloud.firestore {
         saveDbCache();
         if (fase === 'admin' && currentAdminTab === 'siswa') renderAdminSiswa();
       } else if (kind === 'banks' && payload && typeof payload === 'object') {
+        if (isUploadingBanks) return;
         const nextBanks = Object.assign({}, payload);
         dirtyBanks.forEach(bm => {
           if (Object.prototype.hasOwnProperty.call(DB.banks || {}, bm)) {
@@ -2514,6 +2579,18 @@ service cloud.firestore {
         if (fase === 'admin') {
           if (currentAdminTab === 'soal') renderAdminSoal();
           if (currentAdminTab === 'pengaturan' && !adminConfigDirty) renderMapelAktifList();
+        }
+      } else if (kind === 'banks_single' && payload && payload.mapel) {
+        if (isUploadingBanks) return;
+        const m = String(payload.mapel).trim();
+        if (!dirtyBanks.has(m)) {
+          const targetKey = findBankKey(m) || m;
+          DB.banks[targetKey] = Array.isArray(payload.questions) ? payload.questions : [];
+          bankSyncInfo[targetKey] = Date.now();
+          lastBanksSyncAt = bankSyncInfo[targetKey];
+          saveBankSyncInfo();
+          saveDbCache();
+          if (fase === 'admin' && currentAdminTab === 'soal') renderAdminSoal();
         }
       } else if (kind === 'results' && payload && typeof payload === 'object') {
         const fromCache = !!(meta && meta.fromCache);
@@ -2662,7 +2739,9 @@ service cloud.firestore {
     }
 
     async function persistBank(mapel, silent = false) {
-      dirtyBanks.add(mapel);
+      const cleanMapel = String(mapel || '').trim();
+      if (!cleanMapel) return false;
+      dirtyBanks.add(cleanMapel);
       saveDirtyBanks();
       saveDbCache();
       updateSoalCloudStatus();
@@ -2673,23 +2752,23 @@ service cloud.firestore {
       const ready = await waitForFBReady(silent ? 1500 : 8000);
       if (!ready || !window.FB || !window.FB.saveBank) {
         updateSoalCloudStatus();
-        if (!silent) showMsg('Belum Terhubung ke Cloud', `Bank soal "${mapel}" tersimpan lokal sementara (tetap aman saat refresh), tetapi BELUM terkirim ke Firebase cbtmutahir.\n\nKlik tombol "Upload ke Cloud" setelah koneksi aktif.`);
+        if (!silent) showMsg('Belum Terhubung ke Cloud', `Bank soal "${cleanMapel}" tersimpan lokal sementara (tetap aman saat refresh), tetapi BELUM terkirim ke Firebase cbtmutahir.\n\nKlik tombol "Upload ke Cloud" setelah koneksi aktif.`);
         return false;
       }
       try {
-        await window.FB.saveBank(mapel, DB.banks[mapel] || []);
-        dirtyBanks.delete(mapel);
+        await window.FB.saveBank(cleanMapel, DB.banks[cleanMapel] || []);
+        dirtyBanks.delete(cleanMapel);
         saveDirtyBanks();
-        bankSyncInfo[mapel] = Date.now();
-        lastBanksSyncAt = bankSyncInfo[mapel];
+        bankSyncInfo[cleanMapel] = Date.now();
+        lastBanksSyncAt = bankSyncInfo[cleanMapel];
         saveBankSyncInfo();
         updateSoalCloudStatus();
         return true;
       } catch (e) {
-        dirtyBanks.add(mapel);
+        dirtyBanks.add(cleanMapel);
         saveDirtyBanks();
         updateSoalCloudStatus();
-        if (!silent) showMsg('Gagal Simpan Soal ke Cloud', `Soal "${mapel}" tetap aman di browser ini (tidak hilang saat refresh), tetapi gagal dikirim ke Firebase:\n` + (e.message || e));
+        if (!silent) showMsg('Gagal Simpan Soal ke Cloud', `Soal "${cleanMapel}" tetap aman di browser ini (tidak hilang saat refresh), tetapi gagal dikirim ke Firebase:\n` + (e.message || e));
         return false;
       }
     }
@@ -2895,7 +2974,7 @@ service cloud.firestore {
 
     function getActiveQuestionsForMapel(mapel, refDateISO = '') {
       const ref = refDateISO || todayISO();
-      return (DB.banks[mapel] || [])
+      return getBankQuestions(mapel)
         .filter(q => q.aktif !== false && (!q.tglAktif || q.tglAktif <= ref))
         .sort((a, b) => num(a.no, 0) - num(b.no, 0));
     }
@@ -2904,8 +2983,9 @@ service cloud.firestore {
       const refDate = rec && rec.startTime ? dateISOFromMs(rec.startTime) : todayISO();
       const active = getActiveQuestionsForMapel(rec.mapel, refDate);
       if (active.length > 0) return active;
-      const anyActive = (DB.banks[rec.mapel] || []).filter(q => q.aktif !== false);
-      return anyActive.length > 0 ? anyActive : (DB.banks[rec.mapel] || []);
+      const allQs = getBankQuestions(rec.mapel);
+      const anyActive = allQs.filter(q => q.aktif !== false);
+      return anyActive.length > 0 ? anyActive : allQs;
     }
 
     async function prosesKonfirmData() {
@@ -2975,9 +3055,24 @@ service cloud.firestore {
         }
       }
 
-      const qs = getActiveQuestionsForMapel(pendingMapel);
+      let qs = getActiveQuestionsForMapel(pendingMapel);
+      let bankFetchErr = '';
+      if (qs.length === 0 && window.FB && window.FB.refreshBankNow) {
+        showBusy(true, `Mengambil soal terbaru "${pendingMapel}" dari Cloud...`);
+        try {
+          await window.FB.refreshBankNow(pendingMapel);
+        } catch (e) {
+          bankFetchErr = (e && e.message) ? e.message : String(e);
+        }
+        showBusy(false);
+        qs = getActiveQuestionsForMapel(pendingMapel);
+      }
+
       if (qs.length === 0) {
-        $('e2').textContent = `Belum ada soal aktif untuk mata pelajaran ${pendingMapel}. Hubungi panitia.`;
+        const diag = getBankDiagnostics(pendingMapel);
+        $('e2').textContent = bankFetchErr
+          ? `Gagal mengambil soal "${pendingMapel}" dari Cloud (${bankFetchErr}). Periksa koneksi internet Anda lalu coba Submit kembali.`
+          : diag.message;
         return;
       }
 
@@ -3019,7 +3114,7 @@ service cloud.firestore {
       const ms = getMapelCfg(pendingMapel);
       const qs = getActiveQuestionsForMapel(pendingMapel);
       if (qs.length === 0) {
-        $('e3').textContent = 'Soal tidak tersedia.';
+        $('e3').textContent = getBankDiagnostics(pendingMapel).message;
         return;
       }
 
@@ -3863,14 +3958,17 @@ service cloud.firestore {
       const mapels = getAllMapelList();
       $('mapelAktifList').innerHTML = mapels.map(m => {
         const ms = getMapelCfg(m);
-        const cnt = (DB.banks[m] || []).length;
+        const cnt = getBankQuestions(m).length;
+        const aktifNowCnt = getActiveQuestionsForMapel(m).length;
+        const cntCls = cnt === 0 ? 'bg-red' : (aktifNowCnt === 0 ? 'bg-yel' : 'bg-blue');
+        const cntTxt = cnt === 0 ? '0 soal' : (aktifNowCnt < cnt ? `${aktifNowCnt}/${cnt} aktif` : `${cnt} soal`);
         const checked = ms.aktif !== false;
         const stCls = ms.status === 'TUTUP' ? 'bg-red' : (ms.status === 'OTOMATIS' ? 'bg-yel' : 'bg-green');
         return `
           <label class="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm cursor-pointer" style="border-color:${checked ? 'var(--pri)' : '#d5bccd'};background:${checked ? '#faf0f7' : '#fff'}">
             <input type="checkbox" ${checked ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--pri)" onchange="toggleMapelAktif('${escJs(m)}', this.checked)">
             <span class="font-medium">${esc(m)}</span>
-            <span class="badge ${cnt ? 'bg-blue' : 'bg-gray'}">${cnt} soal</span>
+            <span class="badge ${cntCls}">${cntTxt}</span>
             <span class="badge ${stCls}">${esc(ms.status || 'BUKA')}</span>
           </label>
         `;
@@ -3925,19 +4023,47 @@ service cloud.firestore {
     async function tambahMapelBaru() {
       const name = $('newMapelInp').value.trim();
       if (!name) { showToast('Ketik nama mata pelajaran terlebih dahulu.'); return; }
-      getMapelCfg(name).aktif = true;
+      const existingKey = getAllMapelList().find(x => x.trim().toLowerCase() === name.toLowerCase()) || name;
+      getMapelCfg(existingKey).aktif = true;
       DB.config.updatedAt = Date.now();
-      if (!DB.banks[name]) DB.banks[name] = [];
+      const bankKey = findBankKey(existingKey) || existingKey;
+      if (!DB.banks[bankKey]) DB.banks[bankKey] = [];
       $('newMapelInp').value = '';
+
       showBusy(true, 'Menambahkan mata pelajaran ke Cloud...');
       const okCfg = await persistConfig();
-      const okBnk = await persistBank(name);
+      let okBnk = true;
+
+      // Cegah menimpa bank soal yang sudah berisi di Cloud dengan array kosong []
+      if ((DB.banks[bankKey] || []).length === 0 && window.FB && window.FB.checkBankExists) {
+        try {
+          const chk = await window.FB.checkBankExists(bankKey);
+          if (chk.exists && chk.count > 0) {
+            DB.banks[bankKey] = chk.questions;
+            dirtyBanks.delete(bankKey);
+            saveDirtyBanks();
+            bankSyncInfo[bankKey] = Date.now();
+            saveBankSyncInfo();
+            saveDbCache();
+          } else if (!chk.exists) {
+            okBnk = await persistBank(bankKey);
+          }
+        } catch (e) {
+          okBnk = false;
+        }
+      } else if ((DB.banks[bankKey] || []).length === 0) {
+        okBnk = await persistBank(bankKey);
+      }
+
       showBusy(false);
-      activeCfgMapel = name;
+      activeCfgMapel = existingKey;
       saveSessionState();
       refreshLoginMapelDropdown();
       renderAdminPengaturan();
-      if (okCfg && okBnk) showToast(`Mata pelajaran "${name}" ditambahkan & aktif di semua perangkat!`);
+      if (okCfg && okBnk) {
+        const cnt = (DB.banks[bankKey] || []).length;
+        showToast(`Mata pelajaran "${existingKey}" aktif (${cnt} soal) di semua perangkat!`);
+      }
     }
 
     function readMapelCfgFormIntoDB(targetMapel) {
@@ -4069,6 +4195,18 @@ service cloud.firestore {
       if (okCfg && dirtyBanks.size > 0) {
         for (const bm of Array.from(dirtyBanks)) {
           if (!DB.banks[bm]) { dirtyBanks.delete(bm); continue; }
+          if ((DB.banks[bm] || []).length === 0 && window.FB && window.FB.checkBankExists) {
+            try {
+              const chk = await window.FB.checkBankExists(bm);
+              if (chk.exists && chk.count > 0) {
+                DB.banks[bm] = chk.questions;
+                dirtyBanks.delete(bm);
+                saveDirtyBanks();
+                saveDbCache();
+                continue;
+              }
+            } catch (e) {}
+          }
           const okB = await persistBank(bm, false);
           if (okB) syncedParts.push(`Soal ${bm}`);
           else okExtra = false;
@@ -4339,6 +4477,20 @@ service cloud.firestore {
       return { headers: rawHeaders.filter(Boolean), rows };
     }
 
+    function getColExact(row, ...aliases) {
+      const keys = Object.keys(row || {});
+      for (const al of aliases) {
+        const target = normHeader(al);
+        for (const k of keys) {
+          if (normHeader(k) === target) {
+            const val = row[k];
+            return val != null ? String(val).trim() : '';
+          }
+        }
+      }
+      return '';
+    }
+
     function getCol(row, ...aliases) {
       const keys = Object.keys(row || {});
       let exactMatched = false;
@@ -4470,18 +4622,23 @@ service cloud.firestore {
       const filterM = sel.value;
       const cari = ($('cariSoal').value || '').trim().toLowerCase();
       const targetMapels = filterM ? [filterM] : mapels;
+      const today = todayISO();
 
       const html = targetMapels.map(m => {
-        const allQ = (DB.banks[m] || []).map((q, idx) => ({ q, idx }));
-        const dupNos = findDuplicateQuestionNos(DB.banks[m] || []);
+        const realKey = findBankKey(m) || m;
+        const rawArr = Array.isArray(DB.banks[realKey]) ? DB.banks[realKey] : [];
+        const allQ = rawArr.map((q, idx) => ({ q, idx }));
+        const dupNos = findDuplicateQuestionNos(rawArr);
         const filtered = allQ.filter(({ q }) => {
           if (!cari) return true;
           return String(q.no).includes(cari) || String(q.tanya || '').toLowerCase().includes(cari) || String(q.tipe || '').toLowerCase().includes(cari);
         });
-        const aktifCnt = allQ.filter(({ q }) => q.aktif !== false).length;
+        const aktifNowCnt = allQ.filter(({ q }) => q.aktif !== false && (!q.tglAktif || q.tglAktif <= today)).length;
+        const nonAktifCnt = allQ.filter(({ q }) => q.aktif === false).length;
+        const futureCnt = allQ.filter(({ q }) => q.aktif !== false && q.tglAktif && q.tglAktif > today).length;
         const isCol = !!collapsedGroups[m];
-        const isDirty = dirtyBanks.has(m);
-        const isCloudSynced = !isDirty && !!bankSyncInfo[m];
+        const isDirty = dirtyBanks.has(realKey);
+        const isCloudSynced = !isDirty && !!bankSyncInfo[realKey];
 
         return `
           <div class="adm-card">
@@ -4489,18 +4646,22 @@ service cloud.firestore {
               <button type="button" class="flex items-center gap-2 text-left flex-wrap" style="background:transparent;padding:0" onclick="toggleGroupSoal('${escJs(m)}')">
                 <span style="font-size:16px;color:var(--pri)">${isCol ? '&#9654;' : '&#9660;'}</span>
                 <b style="font-size:15.5px;color:var(--hd2)">${esc(m)}</b>
-                <span class="badge bg-blue">${allQ.length} Soal</span>
-                <span class="badge bg-green">${aktifCnt} Aktif</span>
+                <span class="badge ${allQ.length === 0 ? 'bg-red' : 'bg-blue'}">${allQ.length} Soal</span>
+                <span class="badge ${aktifNowCnt > 0 ? 'bg-green' : (allQ.length > 0 ? 'bg-red' : 'bg-gray')}">${aktifNowCnt} Aktif Hari Ini</span>
+                ${futureCnt > 0 ? `<span class="badge bg-yel">${futureCnt} Terjadwal</span>` : ''}
+                ${nonAktifCnt > 0 ? `<span class="badge bg-gray">${nonAktifCnt} Nonaktif</span>` : ''}
                 <span class="badge ${isDirty ? 'bg-yel' : (isCloudSynced ? 'bg-green' : 'bg-gray')}">${isDirty ? 'Belum di Cloud' : (isCloudSynced ? 'Cloud &#10004;' : 'Lokal')}</span>
                 ${dupNos.size > 0 ? `<span class="badge bg-red">${dupNos.size} No. Ganda</span>` : ''}
               </button>
               <div class="flex gap-2 flex-wrap">
-                <button type="button" class="btn btn-sm ${isDirty ? 'btn-green' : 'btn-outline'}" onclick="uploadMapelKeCloud('${escJs(m)}')" title="Upload &amp; simpan soal ${esc(m)} ke Firebase Cloud">&#9729; Upload Cloud</button>
-                <button type="button" class="btn btn-sm btn-outline" onclick="bukaModalSoal('${escJs(m)}')">+ Tambah Soal</button>
-                <button type="button" class="btn btn-sm btn-red" onclick="hapusBankMapel('${escJs(m)}')">Hapus Mapel</button>
+                ${allQ.length > 0 && aktifNowCnt < allQ.length ? `<button type="button" class="btn btn-sm btn-green" onclick="aktifkanSemuaSoalMapel('${escJs(realKey)}')" title="Centang Aktif &amp; kosongkan Tgl Aktif semua soal mapel ini">&#10004; Aktifkan Semua</button>` : ''}
+                <button type="button" class="btn btn-sm ${isDirty ? 'btn-green' : 'btn-outline'}" onclick="uploadMapelKeCloud('${escJs(realKey)}')" title="Upload &amp; simpan soal ${esc(m)} ke Firebase Cloud">&#9729; Upload Cloud</button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="bukaModalSoal('${escJs(realKey)}')">+ Tambah Soal</button>
+                <button type="button" class="btn btn-sm btn-red" onclick="hapusBankMapel('${escJs(realKey)}')">Hapus Mapel</button>
               </div>
             </div>
 
+            ${allQ.length > 0 && aktifNowCnt === 0 ? `<div class="mt-2 p-2 rounded-lg text-xs" style="background:#fef3c7;border:1px solid #f59e0b;color:#78350f"><b>Perhatian:</b> Tidak ada soal aktif hari ini (${today}) pada <b>${esc(m)}</b> (${nonAktifCnt} nonaktif, ${futureCnt} terjadwal tanggal mendatang). Siswa akan melihat pesan <i>Belum ada soal aktif</i>. Klik tombol <b>&#10004; Aktifkan Semua</b> untuk langsung mengaktifkan.</div>` : ''}
             ${dupNos.size > 0 ? `<div class="mt-2 p-2 rounded-lg text-xs" style="background:#fef2f2;border:1px solid #fca5a5;color:#991b1b"><b>Peringatan:</b> Ditemukan nomor soal ganda (<b>${Array.from(dupNos).map(esc).join(', ')}</b>). Edit agar tiap nomor unik supaya jawaban siswa tidak saling menimpa.</div>` : ''}
 
             <div ${isCol ? 'hidden' : ''} class="mt-3 tbl-wrap">
@@ -4521,6 +4682,7 @@ service cloud.firestore {
                     ? `<tr><td colspan="7" class="text-center text-gray-500 py-4">Belum ada soal pada mapel ini.</td></tr>`
                     : filtered.map(({ q, idx }) => {
                       const img = gUrl(q.img);
+                      const isFuture = q.aktif !== false && q.tglAktif && q.tglAktif > today;
                       return `
                         <tr>
                           <td><b>${esc(q.no)}</b>${dupNos.has(String(q.no)) ? '<div class="badge bg-red mt-1">Ganda</div>' : ''}</td>
@@ -4532,15 +4694,16 @@ service cloud.firestore {
                           </td>
                           <td><code class="text-xs">${esc((q.kunci || '-').slice(0, 36))}</code></td>
                           <td>
-                            <input type="checkbox" ${q.aktif !== false ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--pri)" onchange="toggleSoalAktif('${escJs(m)}', ${idx}, this.checked)">
+                            <input type="checkbox" ${q.aktif !== false ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--pri)" onchange="toggleSoalAktif('${escJs(realKey)}', ${idx}, this.checked)">
                           </td>
                           <td>
-                            <input type="date" class="a-inp" style="padding:4px 6px;font-size:11.5px" value="${esc(q.tglAktif || '')}" onchange="ubahTglAktifSoal('${escJs(m)}', ${idx}, this.value)">
+                            <input type="date" class="a-inp" style="padding:4px 6px;font-size:11.5px" value="${esc(q.tglAktif || '')}" onchange="ubahTglAktifSoal('${escJs(realKey)}', ${idx}, this.value)">
+                            ${isFuture ? '<div class="badge bg-yel mt-1">Terjadwal</div>' : ''}
                           </td>
                           <td>
                             <div class="flex gap-1">
-                              <button type="button" class="btn btn-sm btn-outline" onclick="bukaModalSoal('${escJs(m)}', ${idx})">Edit</button>
-                              <button type="button" class="btn btn-sm btn-red" onclick="hapusSoal('${escJs(m)}', ${idx})">Hapus</button>
+                              <button type="button" class="btn btn-sm btn-outline" onclick="bukaModalSoal('${escJs(realKey)}', ${idx})">Edit</button>
+                              <button type="button" class="btn btn-sm btn-red" onclick="hapusSoal('${escJs(realKey)}', ${idx})">Hapus</button>
                             </div>
                           </td>
                         </tr>
@@ -4557,51 +4720,105 @@ service cloud.firestore {
       updateSoalCloudStatus();
     }
 
-    // Upload satu mata pelajaran ke Firebase Cloud
+    async function aktifkanSemuaSoalMapel(mapel) {
+      const realKey = findBankKey(mapel) || mapel;
+      const list = DB.banks[realKey] || [];
+      if (list.length === 0) {
+        showMsg('Belum Ada Soal', `Bank soal "${mapel}" masih kosong (0 soal). Upload Excel atau tambah soal manual terlebih dahulu.`);
+        return;
+      }
+      list.forEach(q => {
+        q.aktif = true;
+        q.tglAktif = '';
+      });
+      showBusy(true, `Mengaktifkan semua ${list.length} soal "${realKey}" ke Cloud...`);
+      const ok = await persistBank(realKey, false);
+      showBusy(false);
+      renderAdminSoal();
+      if (ok) showToast(`Semua ${list.length} soal "${realKey}" sekarang AKTIF hari ini & tersimpan di Cloud!`);
+    }
+
+    // Upload satu mata pelajaran ke Firebase Cloud (dengan proteksi anti-timpa kosong)
     async function uploadMapelKeCloud(mapel) {
       if (!mapel) return;
-      if (!Object.prototype.hasOwnProperty.call(DB.banks || {}, mapel)) {
-        DB.banks[mapel] = [];
+      const realKey = findBankKey(mapel) || mapel;
+      if (!Object.prototype.hasOwnProperty.call(DB.banks || {}, realKey)) {
+        DB.banks[realKey] = [];
       }
-      const list = DB.banks[mapel] || [];
+      const qsSnap = Array.isArray(DB.banks[realKey]) ? JSON.parse(JSON.stringify(DB.banks[realKey])) : [];
+      if (qsSnap.length > 0) dirtyBanks.add(realKey);
+      saveDirtyBanks();
+      saveDbCache();
       isUploadingBanks = true;
-      showBusy(true, `Mengupload "${mapel}" (${list.length} soal) ke Cloud...`);
+
+      showBusy(true, `Mengupload "${realKey}" (${qsSnap.length} soal) ke Cloud...`);
       try {
-        dirtyBanks.add(mapel);
-        saveDirtyBanks();
-        saveDbCache();
         if (window.FB && window.FB.ensureConnected) {
           try { await window.FB.ensureConnected(); } catch (e) {}
         }
-        getMapelCfg(mapel);
+        // Jangan menimpa soal yang sudah ada di Cloud dengan array kosong []
+        if (qsSnap.length === 0 && window.FB && window.FB.checkBankExists) {
+          try {
+            const chk = await window.FB.checkBankExists(realKey);
+            if (chk.exists && chk.count > 0) {
+              DB.banks[realKey] = chk.questions;
+              dirtyBanks.delete(realKey);
+              saveDirtyBanks();
+              bankSyncInfo[realKey] = Date.now();
+              lastBanksSyncAt = bankSyncInfo[realKey];
+              saveBankSyncInfo();
+              saveDbCache();
+              showBusy(false);
+              renderAdminSoal();
+              showMsg('Soal Cloud Dipertahankan', `Di browser ini "${realKey}" kosong (0 soal), tetapi di Firebase Cloud sudah ada ${chk.count} soal.\n\nSoal dari Cloud sudah dimuat ke browser ini agar tidak terhapus.`);
+              return;
+            }
+          } catch (e) {}
+        }
+        DB.banks[realKey] = qsSnap;
+        getMapelCfg(realKey);
         DB.config.updatedAt = Date.now();
         const okCfg = await persistConfig(true);
-        const okBank = await persistBank(mapel, false);
+        const okBank = await persistBank(realKey, false);
         showBusy(false);
         refreshLoginMapelDropdown();
         renderAdminSoal();
         if (okBank) {
           const cfgNote = okCfg ? '' : ' (Pengaturan umum belum tersinkron, simpan di tab Pengaturan.)';
-          showToast(`Bank soal "${mapel}" (${list.length} soal) tersimpan permanen di Cloud!${cfgNote}`, 4200);
+          if (qsSnap.length === 0) {
+            showMsg('Perhatian: 0 Soal', `Dokumen "${realKey}" di Cloud masih berisi 0 soal. Silakan upload Excel atau tambah soal manual agar siswa dapat mengerjakan ujian.`);
+          } else {
+            showToast(`Bank soal "${realKey}" (${qsSnap.length} soal) tersimpan permanen di Cloud!${cfgNote}`, 4200);
+          }
         }
       } catch (e) {
         showBusy(false);
         renderAdminSoal();
-        showMsg('Gagal Upload ke Cloud', `Soal "${mapel}" tetap aman di browser ini:\n` + (e.message || e));
+        showMsg('Gagal Upload ke Cloud', `Soal "${realKey}" tetap aman di browser ini:\n` + (e.message || e));
       } finally {
         isUploadingBanks = false;
       }
     }
 
-    // Upload seluruh bank soal lokal ke Firebase Cloud & verifikasi
+    // Upload seluruh bank soal lokal ke Firebase Cloud & verifikasi (anti-timpa kosong!)
     async function uploadSemuaSoalKeCloud() {
       const mapels = Object.keys(DB.banks || {});
       if (mapels.length === 0) {
         showMsg('Belum Ada Bank Soal', 'Tambahkan soal manual atau unggah file Excel soal terlebih dahulu sebelum upload ke Cloud.');
         return;
       }
-      const totalSoal = mapels.reduce((sum, m) => sum + ((DB.banks[m] || []).length), 0);
+      // Snapshot & kunci dirtyBanks SEBELUM ensureConnected() agar snapshot Cloud lama/kosong tidak menimpa soal lokal!
+      const bankSnapshot = {};
+      mapels.forEach(m => {
+        const arr = Array.isArray(DB.banks[m]) ? JSON.parse(JSON.stringify(DB.banks[m])) : [];
+        bankSnapshot[m] = arr;
+        if (arr.length > 0) dirtyBanks.add(m);
+      });
+      const totalSoal = mapels.reduce((sum, m) => sum + bankSnapshot[m].length, 0);
+      saveDirtyBanks();
+      saveDbCache();
       isUploadingBanks = true;
+
       showBusy(true, `Menghubungkan ke Cloud untuk upload ${mapels.length} mapel (${totalSoal} soal)...`);
       try {
         if (window.FB && window.FB.ensureConnected) {
@@ -4618,29 +4835,46 @@ service cloud.firestore {
           return;
         }
 
-        mapels.forEach(m => {
-          getMapelCfg(m);
-          dirtyBanks.add(m);
-        });
-        saveDirtyBanks();
-        saveDbCache();
+        mapels.forEach(m => getMapelCfg(m));
         DB.config.updatedAt = Date.now();
         const okCfg = await persistConfig(true);
 
         const okList = [];
+        const preservedList = [];
+        const emptyList = [];
         const failList = [];
         for (let i = 0; i < mapels.length; i++) {
           const m = mapels[i];
-          const qCnt = (DB.banks[m] || []).length;
-          showBusy(true, `Mengupload ke Cloud (${i + 1}/${mapels.length}): ${m} (${qCnt} soal)...`);
+          const qsToUpload = bankSnapshot[m] || [];
+          if (qsToUpload.length === 0) {
+            if (window.FB.checkBankExists) {
+              try {
+                const chk = await window.FB.checkBankExists(m);
+                if (chk.exists && chk.count > 0) {
+                  DB.banks[m] = chk.questions;
+                  dirtyBanks.delete(m);
+                  saveDirtyBanks();
+                  bankSyncInfo[m] = Date.now();
+                  lastBanksSyncAt = bankSyncInfo[m];
+                  saveBankSyncInfo();
+                  saveDbCache();
+                  preservedList.push(`${m} (${chk.count} soal dari Cloud dipertahankan)`);
+                  continue;
+                }
+              } catch (e) {}
+            }
+            emptyList.push(m);
+          }
+          showBusy(true, `Mengupload ke Cloud (${i + 1}/${mapels.length}): ${m} (${qsToUpload.length} soal)...`);
           try {
-            await window.FB.saveBank(m, DB.banks[m] || []);
+            DB.banks[m] = qsToUpload;
+            await window.FB.saveBank(m, qsToUpload);
             dirtyBanks.delete(m);
             saveDirtyBanks();
             bankSyncInfo[m] = Date.now();
             lastBanksSyncAt = bankSyncInfo[m];
             saveBankSyncInfo();
-            okList.push(`${m} (${qCnt} soal)`);
+            okList.push(`${m} (${qsToUpload.length} soal)`);
           } catch (e) {
             failList.push(`${m}: ${e.message || e}`);
           }
@@ -4663,9 +4897,11 @@ service cloud.firestore {
 
         if (failList.length === 0) {
           const cfgWarn = okCfg ? '' : '\n(Catatan: pengaturan umum belum tersinkron, klik "Simpan Semua Pengaturan ke Cloud" di tab Pengaturan Ujian.)';
+          const presNote = preservedList.length ? `\n\nDipertahankan dari Cloud:\n- ${preservedList.join('\n- ')}` : '';
+          const empNote = emptyList.length ? `\n\nPerhatian — masih 0 soal:\n- ${emptyList.join('\n- ')}\n(Upload Excel / tambah soal agar siswa bisa ujian.)` : '';
           showMsg(
             'Upload Soal ke Cloud Berhasil',
-            `Semua bank soal telah tersimpan permanen di Firebase (cbtmutahir) dan tidak akan hilang saat refresh:\n\n- ${okList.join('\n- ')}${verifyTxt}${cfgWarn}`
+            `Semua bank soal telah tersimpan permanen di Firebase (cbtmutahir) dan tidak akan hilang saat refresh:\n\n- ${okList.join('\n- ')}${presNote}${empNote}${verifyTxt}${cfgWarn}`
           );
         } else {
           showMsg(
@@ -4726,6 +4962,7 @@ service cloud.firestore {
       if (!DB.banks[mapel] || !DB.banks[mapel][idx]) return;
       DB.banks[mapel][idx].tglAktif = val || '';
       const okSave = await persistBank(mapel);
+      renderAdminSoal();
       if (okSave) showToast('Tanggal aktif soal diperbarui.');
     }
 
@@ -4748,14 +4985,15 @@ service cloud.firestore {
     }
 
     function bukaModalSoal(mapel = '', idx = -1) {
-      const isEdit = mapel && idx >= 0 && DB.banks[mapel] && DB.banks[mapel][idx];
-      $('soalModalTitle').textContent = isEdit ? `Edit Soal ${mapel}` : 'Tambah Soal Baru';
-      $('sqOldMapel').value = isEdit ? mapel : '';
+      const realKey = mapel ? (findBankKey(mapel) || mapel) : '';
+      const isEdit = realKey && idx >= 0 && DB.banks[realKey] && DB.banks[realKey][idx];
+      $('soalModalTitle').textContent = isEdit ? `Edit Soal ${realKey}` : 'Tambah Soal Baru';
+      $('sqOldMapel').value = isEdit ? realKey : '';
       $('sqIdx').value = isEdit ? String(idx) : '-1';
 
       if (isEdit) {
-        const q = DB.banks[mapel][idx];
-        $('sqMapel').value = mapel;
+        const q = DB.banks[realKey][idx];
+        $('sqMapel').value = realKey;
         $('sqNo').value = q.no || 1;
         $('sqTipe').value = q.tipe || 'PG';
         $('sqGrup').value = q.grup || '';
@@ -4776,7 +5014,7 @@ service cloud.firestore {
         $('sqElemen').value = q.elemen || '';
         $('sqSub').value = q.sub || '';
       } else {
-        const defM = mapel || $('fltMapelSoal').value || getAllMapelList()[0] || 'Matematika';
+        const defM = realKey || $('fltMapelSoal').value || getAllMapelList()[0] || 'Matematika';
         $('sqMapel').value = defM;
         $('sqNo').value = (DB.banks[defM] ? DB.banks[defM].length : 0) + 1;
         $('sqTipe').value = 'PG';
@@ -4798,12 +5036,15 @@ service cloud.firestore {
     }
 
     async function simpanSoalManual() {
-      const mapel = $('sqMapel').value.trim();
+      const rawMapel = $('sqMapel').value.trim();
       const tanya = $('sqTanya').value.trim();
-      if (!mapel || !tanya) {
+      if (!rawMapel || !tanya) {
         showMsg('Data Kurang', 'Mata pelajaran dan pertanyaan wajib diisi.');
         return;
       }
+      const existingM = getAllMapelList().find(x => x.trim().toLowerCase() === rawMapel.toLowerCase());
+      const mapel = existingM || rawMapel;
+
       const noVal = Math.max(1, num($('sqNo').value, 1));
       const oldMapel = $('sqOldMapel').value;
       const idx = parseInt($('sqIdx').value, 10);
@@ -4838,7 +5079,7 @@ service cloud.firestore {
         sub: $('sqSub').value.trim()
       };
 
-      const isNewMapel = !(DB.config && DB.config.mapelSettings && DB.config.mapelSettings[mapel]);
+      const isNewMapel = !Object.keys((DB.config && DB.config.mapelSettings) || {}).some(k => k.trim().toLowerCase() === mapel.toLowerCase());
       getMapelCfg(mapel);
       if (!DB.banks[mapel]) DB.banks[mapel] = [];
 
@@ -5040,6 +5281,7 @@ service cloud.firestore {
           });
         });
 
+        const existingMapels = getAllMapelList();
         const parsedByMapel = {};
         const diagSheets = [];
         const fileBaseMapel = file.name.replace(/\.[^.]+$/, '').replace(/^(soal|template)[\s_-]*/i, '').trim() || 'Umum';
@@ -5060,12 +5302,14 @@ service cloud.firestore {
             const tanya = getCol(r, 'Pertanyaan', 'TeksSoal', 'ButirSoal', 'Soal', 'Question');
             if (!tanya) return;
 
-            const mapel = getCol(r, 'Mapel', 'MataPelajaran', 'Pelajaran', 'Subject') || defaultMapel;
-            if (!parsedByMapel[mapel]) parsedByMapel[mapel] = [];
+            const rawMapel = (getCol(r, 'Mapel', 'MataPelajaran', 'Pelajaran', 'Subject') || defaultMapel).trim();
+            const canonical = existingMapels.find(x => x.trim().toLowerCase() === rawMapel.toLowerCase()) || rawMapel;
+            if (!parsedByMapel[canonical]) parsedByMapel[canonical] = [];
 
             const tipe = normalizeTipeSoal(getCol(r, 'Tipe', 'TipeSoal', 'Jenis', 'JenisSoal'));
-            const no = Math.max(1, num(getCol(r, 'No', 'Nomor', 'NoSoal'), parsedByMapel[mapel].length + 1));
-            const aktifRaw = getCol(r, 'Aktif', 'StatusAktif', 'Tampil');
+            const no = Math.max(1, num(getCol(r, 'No', 'Nomor', 'NoSoal'), parsedByMapel[canonical].length + 1));
+            // Gunakan pencocokan persis agar kolom TglAktif tidak salah terbaca sebagai Aktif!
+            const aktifRaw = getColExact(r, 'Aktif', 'StatusAktif', 'Tampil', 'IsActive');
             const aktif = aktifRaw ? !/^(tidak|no|false|0|nonaktif)$/i.test(aktifRaw) : true;
             const rawTgl = r.TglAktif || r['Tgl Aktif'] || r.TanggalAktif || getCol(r, 'TglAktif', 'TanggalAktif');
             const tglAktif = parseExcelDateISO(rawTgl);
@@ -5073,7 +5317,7 @@ service cloud.firestore {
 
             let stim = getCol(r, 'Stimulus', 'TeksStimulus', 'Bacaan', 'Wacana');
             let stimImg = getCol(r, 'GambarStimulus', 'ImgStimulus', 'URLStimulus');
-            const sLookup = stimMap[mapel.toLowerCase()] && grup ? stimMap[mapel.toLowerCase()][grup] : null;
+            const sLookup = stimMap[canonical.toLowerCase()] && grup ? stimMap[canonical.toLowerCase()][grup] : null;
             if (sLookup) {
               if (!stim) stim = sLookup.stim || '';
               if (!stimImg) stimImg = sLookup.stimImg || '';
@@ -5093,7 +5337,7 @@ service cloud.firestore {
             const elemen = getCol(r, 'Elemen', 'Materi', 'Kompetensi');
             const sub = getCol(r, 'SubElemen', 'SubMateri', 'Indikator');
 
-            parsedByMapel[mapel].push({
+            parsedByMapel[canonical].push({
               uid: generateQuestionUid(),
               no, aktif, tglAktif, tipe, grup, stim, stimImg, tanya, img,
               opsi: tipe === 'ESAI' ? [] : opsi,
@@ -5128,6 +5372,12 @@ service cloud.firestore {
             return Object.assign({}, q, { no: n });
           }).sort((a, b) => num(a.no, 0) - num(b.no, 0));
           if (renumbered > 0) dupNotes.push(`${m}: ${renumbered} nomor ganda dinomori ulang`);
+
+          const oldKey = findBankKey(m);
+          if (oldKey && oldKey !== m && oldKey.toLowerCase() === m.toLowerCase() && Object.prototype.hasOwnProperty.call(DB.banks, oldKey)) {
+            delete DB.banks[oldKey];
+            dirtyBanks.delete(oldKey);
+          }
           DB.banks[m] = list;
           dirtyBanks.add(m);
           const ms = getMapelCfg(m);
@@ -5512,7 +5762,7 @@ service cloud.firestore {
       const itemSections = targetMapels.map(m => {
         const rs = allRes.filter(r => r.mapel === m);
         const ms = getMapelCfg(m);
-        const qs = (DB.banks[m] || []).filter(q => {
+        const qs = getBankQuestions(m).filter(q => {
           if (q.aktif === false) return false;
           if (!q.tglAktif) return true;
           return rs.some(r => q.tglAktif <= dateISOFromMs(r.startTime));
@@ -6010,6 +6260,34 @@ service cloud.firestore {
       ]);
     }
 
+    function mergeBankSnapDocs(snap) {
+      const map = {};
+      const metaMap = {};
+      snap.forEach(d => {
+        const data = d.data() || {};
+        const m = String(data.mapel || d.id).trim();
+        if (!m) return;
+        const qs = Array.isArray(data.questions) ? data.questions : [];
+        const ts = Number(data.updatedAt) || 0;
+        const low = m.toLowerCase();
+        const prev = metaMap[low];
+        if (!prev) {
+          map[m] = qs;
+          metaMap[low] = { key: m, len: qs.length, ts };
+        } else {
+          // Utamakan dokumen yang berisi soal; jika sama, utamakan updatedAt terbaru
+          const better = (qs.length > 0 && prev.len === 0)
+            || (((qs.length > 0) === (prev.len > 0)) && ts >= prev.ts);
+          if (better) {
+            if (prev.key !== m) delete map[prev.key];
+            map[m] = qs;
+            metaMap[low] = { key: m, len: qs.length, ts };
+          }
+        }
+      });
+      return map;
+    }
+
     let app = null;
     let auth = null;
     let db = null;
@@ -6126,12 +6404,7 @@ service cloud.firestore {
 
       unsubs.push(onSnapshot(colRef('banks'), snap => {
         if (!snap.empty || seeded) {
-          const map = {};
-          snap.forEach(d => {
-            const data = d.data() || {};
-            const m = data.mapel || d.id;
-            map[m] = Array.isArray(data.questions) ? data.questions : [];
-          });
+          const map = mergeBankSnapDocs(snap);
           if (typeof window.onFBUpdate === 'function') window.onFBUpdate('banks', map);
         }
         markInitialPart('banks');
@@ -6225,37 +6498,63 @@ service cloud.firestore {
       }
     }
 
-    async function saveBankCloud(mapel, questions) {
+    async function checkBankExists(mapel) {
       await ensureAuth();
       const id = sanitizeDocId(mapel);
+      const snap = await withTimeout(getDoc(docRef('banks', id)), 15000, `Cek Bank ${mapel}`);
+      if (!snap.exists()) return { exists: false, count: 0, questions: [] };
+      const data = snap.data() || {};
+      const qs = Array.isArray(data.questions) ? data.questions : [];
+      return { exists: true, count: qs.length, questions: qs };
+    }
+
+    async function saveBankCloud(mapel, questions) {
+      await ensureAuth();
+      const cleanMapel = String(mapel || '').trim();
+      const id = sanitizeDocId(cleanMapel);
       const payload = {
-        mapel,
+        mapel: cleanMapel,
         questions: JSON.parse(JSON.stringify(questions || [])),
         updatedAt: Date.now()
       };
       const bytes = estimateByteSize(JSON.stringify(payload));
       if (bytes > 950000) {
-        const err = new Error(`Ukuran bank soal "${mapel}" terlalu besar (${Math.round(bytes / 1024)} KB, batas Firestore ~1 MB). Kurangi teks sangat panjang atau ganti gambar base64 dengan URL gambar.`);
+        const err = new Error(`Ukuran bank soal "${cleanMapel}" terlalu besar (${Math.round(bytes / 1024)} KB, batas Firestore ~1 MB). Kurangi teks sangat panjang atau ganti gambar base64 dengan URL gambar.`);
         err.code = 'bank-too-large';
         throw err;
       }
-      await withTimeout(setDoc(docRef('banks', id), payload), 25000, `Simpan Soal ${mapel}`);
+      await withTimeout(setDoc(docRef('banks', id), payload), 25000, `Simpan Soal ${cleanMapel}`);
     }
 
     async function pullBanksNow() {
       await ensureAuth();
       const snap = await withTimeout(getDocs(colRef('banks')), 20000, 'Muat Bank Soal Firestore');
-      const map = {};
+      const map = mergeBankSnapDocs(snap);
       let countSoal = 0;
-      snap.forEach(d => {
-        const data = d.data() || {};
-        const m = data.mapel || d.id;
-        const qs = Array.isArray(data.questions) ? data.questions : [];
-        map[m] = qs;
-        countSoal += qs.length;
-      });
+      Object.values(map).forEach(qs => { countSoal += qs.length; });
       if (typeof window.onFBUpdate === 'function') window.onFBUpdate('banks', map);
       return { ok: true, countMapel: Object.keys(map).length, countSoal, map };
+    }
+
+    // Ambil 1 bank soal terbaru (hemat kuota); fallback ke koleksi penuh jika kosong / beda kapitalisasi
+    async function refreshBankNow(mapel) {
+      await ensureAuth();
+      const clean = String(mapel || '').trim();
+      const id = sanitizeDocId(clean);
+      const snap = await withTimeout(getDoc(docRef('banks', id)), 15000, `Baca Soal ${clean}`);
+      if (snap.exists()) {
+        const data = snap.data() || {};
+        const m = String(data.mapel || clean || snap.id).trim();
+        const qs = Array.isArray(data.questions) ? data.questions : [];
+        if (qs.length > 0) {
+          if (typeof window.onFBUpdate === 'function') {
+            window.onFBUpdate('banks_single', { mapel: m, questions: qs, updatedAt: data.updatedAt || Date.now() });
+          }
+          return { ok: true, count: qs.length };
+        }
+      }
+      const res = await pullBanksNow();
+      return { ok: true, count: res.countSoal, fallbackAll: true };
     }
 
     async function ensureConnected() {
@@ -6339,11 +6638,13 @@ service cloud.firestore {
       saveConfig: saveConfigCloud,
       saveStudents: saveStudentsCloud,
       saveBank: saveBankCloud,
+      checkBankExists,
       deleteBank: deleteBankCloud,
       saveResult: saveResultCloud,
       deleteResult: deleteResultCloud,
       checkResultExists,
       refreshConfigNow,
+      refreshBankNow,
       pullBanksNow,
       ensureConnected,
       isInitialSynced: () => initialSyncDone,
