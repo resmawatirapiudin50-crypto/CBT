@@ -1841,6 +1841,7 @@ service cloud.firestore {
     let antiCheatActive = false;
     let lastViolationTs = 0;
     let activeKoreksiKey = '';
+    let isSyncingBatch = false;
 
     // ---------- Daftar Mata Pelajaran ----------
     function getAllMapelList() {
@@ -1967,6 +1968,7 @@ service cloud.firestore {
         DB.students = data;
         if (fase === 'admin' && currentAdminTab === 'siswa') renderAdminSiswa();
       } else if (type === 'banks' && data && typeof data === 'object') {
+        if (isSyncingBatch) return;
         DB.banks = data;
         if (fase === 'admin' && currentAdminTab === 'soal') renderAdminSoal();
         if (fase === 'admin' && currentAdminTab === 'pengaturan') renderMapelAktifList();
@@ -2013,13 +2015,15 @@ service cloud.firestore {
       }
     }
 
-    async function persistBank(mapel) {
+    async function persistBank(mapel, explicitItems) {
+      const items = Array.isArray(explicitItems) ? explicitItems : (DB.banks[mapel] || []);
+      DB.banks[mapel] = items;
       if (!window.FB || !window.FB.ready) {
         showToast('Bank soal disimpan lokal (mode offline).');
         return true;
       }
       try {
-        await window.FB.saveBank(mapel, DB.banks[mapel] || []);
+        await window.FB.saveBank(mapel, items);
         return true;
       } catch (e) {
         showMsg('Gagal Menyimpan Bank Soal', e.message || String(e));
@@ -3050,7 +3054,6 @@ service cloud.firestore {
 
     async function importBackupJSON(input) {
       const file = input.files[0];
-      input.value = '';
       if (!file) return;
       try {
         const txt = await file.text();
@@ -3061,18 +3064,22 @@ service cloud.firestore {
         const ok = await askConfirm('Restore Backup JSON', 'Data lokal & cloud akan ditimpa dengan isi file backup. Lanjutkan?');
         if (!ok) return;
         showBusy(true, 'Memulihkan backup ke Firebase...');
+        isSyncingBatch = true;
         DB = parsed;
         await persistConfig();
         await persistStudents();
-        for (const m of Object.keys(DB.banks || {})) {
-          await persistBank(m);
+        const bankEntries = Object.entries(DB.banks || {});
+        for (const [m, items] of bankEntries) {
+          await persistBank(m, items);
         }
-        showBusy(false);
         renderAdminPengaturan();
         showToast('Backup JSON berhasil dipulihkan!');
       } catch (e) {
-        showBusy(false);
         showMsg('Gagal Restore', e.message || String(e));
+      } finally {
+        isSyncingBatch = false;
+        showBusy(false);
+        if (input) input.value = '';
       }
     }
 
@@ -3202,100 +3209,211 @@ service cloud.firestore {
     }
 
     async function simpanSiswa() {
+      const editKey = $('swEditUser').value.trim();
       const username = $('swUser').value.trim();
       const nama = $('swNama').value.trim();
       const kelas = $('swKelas').value.trim();
       if (!username || !nama || !kelas) {
-        return showMsg('Validasi', 'Username, Nama Lengkap, dan Kelas wajib diisi.');
+        return showMsg('Validasi', 'Username/NIS, Nama Lengkap, dan Kelas wajib diisi.');
       }
+
       const password = $('swPass').value.trim() || String(Math.floor(100000 + Math.random() * 900000));
-      const editKey = $('swEditUser').value;
-      const obj = {
+      const payload = {
         username,
         password,
         nama,
         kelas,
-        tglLahir: $('swLahir').value,
+        tglLahir: $('swLahir').value || '',
         foto: $('swFoto').value.trim(),
         tglUjian: $('swTgl').value.trim(),
-        sesi: $('swSesi').value
+        sesi: $('swSesi').value || ''
       };
 
-      const idx = (DB.students || []).findIndex(s => s.username === (editKey || username));
+      const targetKey = editKey || username;
+      const idx = (DB.students || []).findIndex(s => s.username === targetKey);
       if (idx >= 0) {
-        DB.students[idx] = Object.assign({}, DB.students[idx], obj);
+        DB.students[idx] = Object.assign({}, DB.students[idx], payload);
       } else {
-        DB.students.push(obj);
+        DB.students.push(payload);
       }
+
+      const ok = await persistStudents();
       resetFormSiswa();
       renderAdminSiswa();
-      await persistStudents();
-      showToast('Data siswa tersimpan!');
+      if (ok) showToast(idx >= 0 ? `Data siswa ${nama} diperbarui.` : `Siswa ${nama} ditambahkan.`);
     }
 
     async function hapusSiswa(username) {
-      const ok = await askConfirm('Hapus Siswa', `Hapus peserta dengan username "${username}"?`);
+      const s = (DB.students || []).find(x => x.username === username);
+      if (!s) return;
+      const ok = await askConfirm('Hapus Siswa', `Hapus data peserta "${s.nama}" (${s.username})?`);
       if (!ok) return;
-      DB.students = (DB.students || []).filter(s => s.username !== username);
-      renderAdminSiswa();
+      DB.students = (DB.students || []).filter(x => x.username !== username);
       await persistStudents();
-      showToast('Siswa dihapus.');
+      renderAdminSiswa();
+      showToast(`Siswa ${s.nama} dihapus.`);
     }
 
     function cetakKartuPeserta() {
       const list = getFilteredStudents();
-      if (!list.length) return showMsg('Cetak Kartu', 'Tidak ada siswa pada filter saat ini.');
-      $('printArea').innerHTML = `<div class="print-kartu-grid">${list.map(s => renderKartuHtml(s)).join('')}</div>`;
-      setTimeout(() => window.print(), 150);
+      if (!list.length) return showMsg('Cetak Kartu', 'Tidak ada data siswa yang sesuai filter untuk dicetak.');
+      $('printArea').innerHTML = `
+        <div class="print-kartu-grid">
+          ${list.map(s => renderKartuHtml(s)).join('')}
+        </div>
+      `;
+      setTimeout(() => window.print(), 180);
     }
 
     function downloadTemplateSiswa() {
-      if (typeof XLSX === 'undefined') return showMsg('SheetJS', 'Library Excel belum siap. Periksa koneksi internet.');
-      const rows = [
-        { Username: '2526001', Password: '592251', Nama: 'Ahmad Fauzi', Kelas: '9A', TglLahir: '2011-05-12', Foto: '', Tanggal: '26 Desember 2026', Sesi: '1' },
-        { Username: '2526002', Password: '257198', Nama: 'ADITYA', Kelas: 'X TKJ', TglLahir: '2010-08-17', Foto: '', Tanggal: '26 Desember 2026', Sesi: '2' }
+      if (typeof XLSX === 'undefined') return showMsg('SheetJS', 'Library Excel belum termuat.');
+      const sample = [
+        {
+          Username: '2526001',
+          Password: '592251',
+          Nama: 'Ahmad Fauzi',
+          Kelas: '9A',
+          TglLahir: '2011-05-12',
+          Foto: '',
+          Tanggal: '26 Desember 2026',
+          Sesi: '1'
+        },
+        {
+          Username: '2526002',
+          Password: '257198',
+          Nama: 'Siti Aminah',
+          Kelas: 'X TKJ',
+          TglLahir: '2010-08-17',
+          Foto: '',
+          Tanggal: '26 Desember 2026',
+          Sesi: '2'
+        }
       ];
-      const ws = XLSX.utils.json_to_sheet(rows);
+      const ws = XLSX.utils.json_to_sheet(sample);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Siswa');
       XLSX.writeFile(wb, 'Template_Siswa_CBT.xlsx');
     }
 
+    function normHeader(s) {
+      return String(s == null ? '' : s).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function parseExcelDateISO(val) {
+      if (val == null || val === '') return '';
+      if (typeof val === 'number' && val > 20000 && val < 90000) {
+        const utcMs = Math.round((val - 25569) * 86400 * 1000);
+        const d = new Date(utcMs);
+        if (!isNaN(d.getTime())) {
+          return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+        }
+      }
+      const str = String(val).trim();
+      const iso = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+      const dmy = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+      return str;
+    }
+
+    // Membaca sheet Excel dengan deteksi baris header otomatis (meski ada baris judul di atasnya)
+    function parseSheetRowsSmart(ws, hintNames) {
+      const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
+      if (!matrix || !matrix.length) return { rows: [], headers: [] };
+
+      const hintSet = new Set((hintNames || []).map(normHeader));
+      let headerRowIdx = -1;
+      let bestScore = 0;
+
+      const scanLimit = Math.min(matrix.length, 15);
+      for (let r = 0; r < scanLimit; r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row)) continue;
+        let score = 0;
+        row.forEach(cell => {
+          const nk = normHeader(cell);
+          if (nk && hintSet.has(nk)) score++;
+        });
+        if (score > bestScore) {
+          bestScore = score;
+          headerRowIdx = r;
+        }
+      }
+
+      if (headerRowIdx < 0) {
+        headerRowIdx = matrix.findIndex(row => Array.isArray(row) && row.some(c => String(c || '').trim() !== ''));
+      }
+      if (headerRowIdx < 0) return { rows: [], headers: [] };
+
+      const rawHeaders = matrix[headerRowIdx].map((h, i) => {
+        const s = String(h == null ? '' : h).trim();
+        return s || ('COL_' + i);
+      });
+
+      const rows = [];
+      for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+        const arr = matrix[r];
+        if (!Array.isArray(arr) || !arr.some(c => c !== '' && c != null && String(c).trim() !== '')) continue;
+        const obj = {};
+        rawHeaders.forEach((h, i) => {
+          obj[h] = arr[i] != null ? arr[i] : '';
+        });
+        rows.push(obj);
+      }
+
+      return { rows, headers: rawHeaders.filter(h => !h.startsWith('COL_')) };
+    }
+
     function getCol(row, ...names) {
       const keys = Object.keys(row || {});
       for (const n of names) {
-        const hit = keys.find(k => k.trim().toLowerCase() === n.toLowerCase());
-        if (hit != null && row[hit] !== '' && row[hit] != null) return String(row[hit]).trim();
+        const target = normHeader(n);
+        const hit = keys.find(k => normHeader(k) === target);
+        if (hit != null && row[hit] !== '' && row[hit] != null) {
+          return String(row[hit]).trim();
+        }
+      }
+      return '';
+    }
+
+    function getColRaw(row, ...names) {
+      const keys = Object.keys(row || {});
+      for (const n of names) {
+        const target = normHeader(n);
+        const hit = keys.find(k => normHeader(k) === target);
+        if (hit != null && row[hit] !== '' && row[hit] != null) return row[hit];
       }
       return '';
     }
 
     async function importSiswaExcel(input) {
       const file = input.files[0];
-      input.value = '';
       if (!file) return;
-      if (typeof XLSX === 'undefined') return showMsg('SheetJS', 'Library Excel belum termuat.');
+      if (typeof XLSX === 'undefined') {
+        input.value = '';
+        return showMsg('SheetJS', 'Library Excel belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
+      }
       try {
         showBusy(true, 'Membaca file Excel siswa...');
         const buf = await file.arrayBuffer();
         const wb = XLSX.read(buf, { type: 'array' });
         const ws = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+        const { rows } = parseSheetRowsSmart(ws, ['Username', 'NIS', 'NISN', 'Nama', 'Nama Lengkap', 'Kelas', 'Password']);
         let added = 0, updated = 0;
 
         rows.forEach(r => {
-          const username = getCol(r, 'Username', 'NIS', 'NISN', 'No Peserta');
-          const nama = getCol(r, 'Nama', 'Nama Siswa', 'Nama Lengkap');
+          const username = getCol(r, 'Username', 'NIS', 'NISN', 'No Peserta', 'Nomor Peserta');
+          const nama = getCol(r, 'Nama', 'Nama Siswa', 'Nama Lengkap', 'Nama Peserta');
           if (!username || !nama) return;
           const kelas = getCol(r, 'Kelas', 'Rombel') || '-';
-          const password = getCol(r, 'Password', 'Pass', 'Kata Sandi') || String(Math.floor(100000 + Math.random() * 900000));
+          const password = getCol(r, 'Password', 'Pass', 'Kata Sandi', 'Sandi') || String(Math.floor(100000 + Math.random() * 900000));
           const obj = {
             username,
             password,
             nama,
             kelas,
-            tglLahir: getCol(r, 'TglLahir', 'Tanggal Lahir', 'Tgl Lahir'),
-            foto: getCol(r, 'Foto', 'URL Foto'),
+            tglLahir: parseExcelDateISO(getColRaw(r, 'TglLahir', 'Tanggal Lahir', 'Tgl Lahir')),
+            foto: getCol(r, 'Foto', 'URL Foto', 'Link Foto'),
             tglUjian: getCol(r, 'Tanggal', 'Tanggal Ujian', 'Tanggal Matematika'),
             sesi: getCol(r, 'Sesi', 'No Sesi')
           };
@@ -3309,13 +3427,19 @@ service cloud.firestore {
           }
         });
 
+        if (added + updated === 0) {
+          showMsg('Tidak Ada Data Terbaca', 'Tidak ditemukan baris siswa dengan kolom Username/NIS dan Nama. Gunakan tombol "Unduh Template Excel" sebagai acuan format.');
+          return;
+        }
+
         await persistStudents();
-        showBusy(false);
         renderAdminSiswa();
         showToast(`Impor selesai: ${added} baru, ${updated} diperbarui.`);
       } catch (e) {
-        showBusy(false);
         showMsg('Gagal Impor Siswa', e.message || String(e));
+      } finally {
+        showBusy(false);
+        if (input) input.value = '';
       }
     }
 
@@ -3495,7 +3619,7 @@ service cloud.firestore {
         });
       }
 
-      const obj = {
+      const item = {
         no: Math.max(1, num($('sqNo').value, 1)),
         tipe,
         grup: $('sqGrup').value.trim(),
@@ -3511,161 +3635,316 @@ service cloud.firestore {
         elemen: $('sqElemen').value.trim(),
         sub: $('sqSub').value.trim(),
         aktif: $('sqAktif').checked,
-        tglAktif: $('sqTglAktif').value
+        tglAktif: $('sqTglAktif').value || ''
       };
 
-      const isNewMapel = !DB.config.mapelSettings[m];
-      getMapelCfg(m).aktif = true;
+      const oldM = $('sqOldMapel').value.trim();
+      const editIdx = Number($('sqIdx').value);
       if (!DB.banks[m]) DB.banks[m] = [];
 
-      const oldM = $('sqOldMapel').value;
-      const idx = Number($('sqIdx').value);
-      if (idx >= 0 && oldM === m && DB.banks[m][idx]) {
-        DB.banks[m][idx] = obj;
-      } else {
-        if (idx >= 0 && oldM && DB.banks[oldM]) {
-          DB.banks[oldM].splice(idx, 1);
+      if (oldM && editIdx >= 0 && DB.banks[oldM] && DB.banks[oldM][editIdx]) {
+        if (oldM === m) {
+          DB.banks[m][editIdx] = item;
+        } else {
+          DB.banks[oldM].splice(editIdx, 1);
+          DB.banks[m].push(item);
           await persistBank(oldM);
         }
-        DB.banks[m].push(obj);
+      } else {
+        DB.banks[m].push(item);
       }
 
       DB.banks[m].sort((a, b) => num(a.no, 0) - num(b.no, 0));
+      const ms = getMapelCfg(m);
+      ms.aktif = true;
+      collapsedGroups[m] = false;
+
+      const ok = await persistBank(m);
+      await persistConfig();
       $('soalModal').hidden = true;
-      await persistBank(m);
-      if (isNewMapel) await persistConfig();
       renderAdminSoal();
+      renderMapelAktifList();
       populateLoginMapel();
-      showToast('Soal berhasil disimpan!');
+      if (ok) showToast(`Soal No. ${item.no} (${m}) berhasil disimpan.`);
     }
 
     async function hapusSoal(m, idx) {
-      const ok = await askConfirm('Hapus Soal', 'Hapus soal ini dari bank soal?');
+      if (!DB.banks[m] || !DB.banks[m][idx]) return;
+      const q = DB.banks[m][idx];
+      const ok = await askConfirm('Hapus Soal', `Hapus soal No. ${q.no} pada mata pelajaran "${m}"?`);
       if (!ok) return;
       DB.banks[m].splice(idx, 1);
       await persistBank(m);
       renderAdminSoal();
-      showToast('Soal dihapus.');
+      showToast(`Soal No. ${q.no} dihapus.`);
     }
 
     function downloadTemplateSoal() {
       if (typeof XLSX === 'undefined') return showMsg('SheetJS', 'Library Excel belum termuat.');
-      const rows = [
+      const sample = [
         {
-          Mapel: 'Informatika', No: 1, Tipe: 'PG', Grup: '', Stimulus: '', GambarStimulus: '',
-          Pertanyaan: 'Perangkat keras yang berfungsi sebagai otak komputer adalah ...', Gambar: '',
-          A: 'RAM', B: 'CPU', C: 'Harddisk', D: 'Monitor', E: '',
-          Kunci: 'B', LabelKategori: '', Elemen: 'Sistem Komputer', SubElemen: 'Hardware', Aktif: 'YA', TglAktif: ''
+          Mapel: 'Matematika',
+          No: 1,
+          Tipe: 'PG',
+          Grup: '',
+          Stimulus: '',
+          GambarStimulus: '',
+          Pertanyaan: 'Hasil dari 2 + 3 x 4 adalah ...',
+          Gambar: '',
+          A: '14',
+          B: '20',
+          C: '18',
+          D: '12',
+          E: '',
+          LabelKategori: '',
+          Kunci: 'A',
+          Elemen: 'Bilangan',
+          SubElemen: 'Operasi Hitung',
+          Aktif: 'YA',
+          TglAktif: ''
         },
         {
-          Mapel: 'Informatika', No: 2, Tipe: 'ESAI', Grup: '', Stimulus: '', GambarStimulus: '',
-          Pertanyaan: 'Jelaskan perbedaan perangkat input dan perangkat output beserta 2 contohnya!', Gambar: '',
-          A: '', B: '', C: '', D: '', E: '',
-          Kunci: 'input', LabelKategori: '', Elemen: 'Sistem Komputer', SubElemen: 'Perangkat', Aktif: 'YA', TglAktif: ''
+          Mapel: 'Matematika',
+          No: 2,
+          Tipe: 'MCMA',
+          Grup: 'S1',
+          Stimulus: 'Contoh wacana stimulus bersama untuk soal grup S1.',
+          GambarStimulus: '',
+          Pertanyaan: 'Pilih semua bilangan prima berikut:',
+          Gambar: '',
+          A: '2',
+          B: '4',
+          C: '5',
+          D: '9',
+          E: '',
+          LabelKategori: '',
+          Kunci: 'A,C',
+          Elemen: 'Bilangan',
+          SubElemen: 'Bilangan Prima',
+          Aktif: 'YA',
+          TglAktif: ''
+        },
+        {
+          Mapel: 'Matematika',
+          No: 3,
+          Tipe: 'KATEGORI',
+          Grup: 'S1',
+          Stimulus: 'Contoh wacana stimulus bersama untuk soal grup S1.',
+          GambarStimulus: '',
+          Pertanyaan: 'Tentukan Benar atau Salah untuk setiap pernyataan berikut:',
+          Gambar: '',
+          A: '7 adalah bilangan ganjil.',
+          B: '10 adalah bilangan prima.',
+          C: '',
+          D: '',
+          E: '',
+          LabelKategori: 'Benar|Salah',
+          Kunci: 'Benar,Salah',
+          Elemen: 'Bilangan',
+          SubElemen: 'Sifat Bilangan',
+          Aktif: 'YA',
+          TglAktif: ''
+        },
+        {
+          Mapel: 'Informatika',
+          No: 1,
+          Tipe: 'ESAI',
+          Grup: '',
+          Stimulus: '',
+          GambarStimulus: '',
+          Pertanyaan: 'Jelaskan fungsi CPU pada komputer!',
+          Gambar: '',
+          A: '',
+          B: '',
+          C: '',
+          D: '',
+          E: '',
+          LabelKategori: '',
+          Kunci: 'pemrosesan',
+          Elemen: 'Sistem Komputer',
+          SubElemen: 'Perangkat Keras',
+          Aktif: 'YA',
+          TglAktif: ''
         }
       ];
-      const ws = XLSX.utils.json_to_sheet(rows);
+      const ws = XLSX.utils.json_to_sheet(sample);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'BankSoal');
       XLSX.writeFile(wb, 'Template_Bank_Soal_CBT.xlsx');
     }
 
+    function normalisasiTipeSoal(raw) {
+      const t = String(raw || '').trim().toUpperCase();
+      if (!t || t === 'PG' || t.includes('PILIHAN GANDA BIASA') || t === 'PILGAN' || t === 'SINGLE') return 'PG';
+      if (t === 'MCMA' || t === 'PGK' || t.includes('KOMPLEKS') || t.includes('MULTI') || t.includes('CHECKBOX')) return 'MCMA';
+      if (t === 'KATEGORI' || t === 'BS' || t === 'B/S' || t.includes('BENAR') || t.includes('TABEL') || t.includes('KATEG')) return 'KATEGORI';
+      if (t === 'ESAI' || t === 'ESSAY' || t.includes('URAIAN') || t.includes('ISIAN')) return 'ESAI';
+      return 'PG';
+    }
+
     async function importSoalExcel(input) {
       const file = input.files[0];
-      input.value = '';
       if (!file) return;
-      if (typeof XLSX === 'undefined') return showMsg('SheetJS', 'Library Excel belum termuat.');
+      if (typeof XLSX === 'undefined') {
+        input.value = '';
+        return showMsg('SheetJS', 'Library Excel belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
+      }
 
       try {
         showBusy(true, 'Mengimpor soal Excel...');
         const buf = await file.arrayBuffer();
         const wb = XLSX.read(buf, { type: 'array' });
 
-        // Kumpulkan sheet stimulus bila ada (format Stimulus <Mapel>)
+        // 1. Kumpulkan sheet stimulus bila ada (format Stimulus / Stimulus <Mapel>)
         const stimLookup = {};
         wb.SheetNames.forEach(sn => {
           if (/^stimulus/i.test(sn)) {
-            const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { defval: '' });
+            const { rows } = parseSheetRowsSmart(wb.Sheets[sn], ['Grup', 'Kode', 'ID', 'Stimulus', 'Teks', 'Wacana', 'Gambar']);
             rows.forEach(r => {
-              const g = getCol(r, 'Grup', 'ID', 'Kode', 'Kode Stimulus');
+              const g = getCol(r, 'Grup', 'Group', 'ID', 'Kode', 'Kode Stimulus', 'ID Stimulus', 'Grup Stimulus');
               if (g) {
-                stimLookup[g] = {
-                  text: getCol(r, 'Stimulus', 'Teks', 'Isi', 'Wacana'),
-                  img: getCol(r, 'Gambar', 'GambarStimulus', 'URL Gambar')
+                stimLookup[g.toLowerCase()] = {
+                  text: getCol(r, 'Stimulus', 'Teks Stimulus', 'Teks', 'Isi', 'Isi Stimulus', 'Wacana', 'Bacaan'),
+                  img: getCol(r, 'Gambar', 'GambarStimulus', 'Gambar Stimulus', 'URL Gambar', 'Link Gambar')
                 };
               }
             });
           }
         });
 
-        const touchedMapels = new Set();
+        const soalHints = [
+          'Mapel', 'Mata Pelajaran', 'No', 'Nomor', 'Tipe', 'Jenis', 'Pertanyaan', 'Soal', 'Tanya',
+          'Teks Soal', 'Isi Soal', 'Butir Soal', 'Question', 'A', 'B', 'C', 'D', 'Opsi A', 'Pilihan A', 'Kunci', 'Kunci Jawaban'
+        ];
+
+        const activeFilterMapel = $('fltMapelSoal') ? $('fltMapelSoal').value : '';
+        const importedByMapel = {};
+        const sheetDiag = [];
         let totalImported = 0;
 
+        // 2. Parse seluruh sheet soal ke penampung sementara dulu (anti bentrok onSnapshot)
         wb.SheetNames.forEach(sn => {
           if (/^stimulus/i.test(sn)) return;
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { defval: '' });
+          const { rows, headers } = parseSheetRowsSmart(wb.Sheets[sn], soalHints);
+          sheetDiag.push(`• Sheet "${sn}": ${rows.length} baris, kolom [${headers.slice(0, 10).join(', ') || 'kosong'}]`);
           const sheetMapel = sn.replace(/^soal\s*/i, '').trim();
 
           rows.forEach((r, idx) => {
-            const tanya = getCol(r, 'Pertanyaan', 'Soal', 'Tanya');
+            const img = getCol(r, 'Gambar', 'Gambar Soal', 'GambarSoal', 'URL Gambar', 'URL Gambar Soal', 'Link Gambar', 'Image', 'Img');
+            let tanya = getCol(r, 'Pertanyaan', 'Soal', 'Tanya', 'Teks Soal', 'Isi Soal', 'Butir Soal', 'Pertanyaan Soal', 'Question', 'Uraian');
+            if (!tanya && img) tanya = 'Perhatikan gambar berikut!';
             if (!tanya) return;
-            const m = getCol(r, 'Mapel', 'Mata Pelajaran') || (sheetMapel && !/^banksoal|sheet1$/i.test(sheetMapel) ? sheetMapel : 'Umum');
-            const tipeRaw = (getCol(r, 'Tipe', 'Jenis') || 'PG').toUpperCase();
-            const tipe = ['PG','MCMA','KATEGORI','ESAI'].includes(tipeRaw) ? tipeRaw : (tipeRaw.includes('ESA') ? 'ESAI' : 'PG');
-            const grup = getCol(r, 'Grup', 'Kode Stimulus');
-            const stimFromSheet = stimLookup[grup] || {};
+
+            const fallbackMapel = (sheetMapel && !/^(bank\s*soal|sheet\s*\d+|template|soal)$/i.test(sheetMapel))
+              ? sheetMapel
+              : (activeFilterMapel || 'Umum');
+            const m = getCol(r, 'Mapel', 'Mata Pelajaran', 'Nama Mapel', 'Pelajaran', 'Subject') || fallbackMapel;
+            const tipe = normalisasiTipeSoal(getCol(r, 'Tipe', 'Tipe Soal', 'Jenis', 'Jenis Soal', 'Bentuk Soal', 'Type'));
+            const grup = getCol(r, 'Grup', 'Group', 'Grup Stimulus', 'Kode Stimulus', 'ID Stimulus');
+            const stimFromSheet = (grup && stimLookup[grup.toLowerCase()]) || {};
+
             const opsi = [];
             if (tipe !== 'ESAI') {
-              ['A','B','C','D','E'].forEach(k => {
-                const v = getCol(r, k, 'Opsi ' + k, 'Pilihan ' + k, 'Pernyataan ' + (HURUF.indexOf(k) + 1));
+              ['A', 'B', 'C', 'D', 'E'].forEach((k, i) => {
+                const v = getCol(
+                  r,
+                  k,
+                  'Opsi ' + k, 'Opsi' + k,
+                  'Pilihan ' + k, 'Pilihan' + k,
+                  'Jawaban ' + k, 'Jawaban' + k,
+                  'Pernyataan ' + (i + 1), 'Pernyataan' + (i + 1),
+                  'P' + (i + 1)
+                );
                 if (v) opsi.push({ k, t: v });
               });
             }
-            const aktifStr = getCol(r, 'Aktif', 'Status');
-            const aktif = aktifStr ? !/^(tidak|no|false|0|nonaktif)$/i.test(aktifStr) : true;
 
-            if (!DB.banks[m]) DB.banks[m] = [];
-            DB.banks[m].push({
-              no: num(getCol(r, 'No', 'Nomor'), DB.banks[m].length + 1),
+            const aktifStr = getCol(r, 'Aktif', 'Status', 'Status Soal', 'Tampil');
+            const aktif = aktifStr ? !/^(tidak|no|false|0|nonaktif|off)$/i.test(aktifStr) : true;
+            const tglRaw = getColRaw(r, 'TglAktif', 'Tgl Aktif', 'Tanggal Aktif', 'Mulai Aktif');
+            const tglAktif = /^\d{4}-\d{2}-\d{2}$/.test(parseExcelDateISO(tglRaw)) ? parseExcelDateISO(tglRaw) : '';
+
+            if (!importedByMapel[m]) importedByMapel[m] = [];
+            const baseCount = (DB.banks[m] ? DB.banks[m].length : 0) + importedByMapel[m].length;
+
+            importedByMapel[m].push({
+              no: Math.max(1, num(getCol(r, 'No', 'Nomor', 'No Soal', 'Nomor Soal', 'Number'), baseCount + 1)),
               tipe,
               grup,
-              stim: getCol(r, 'Stimulus', 'Wacana') || stimFromSheet.text || '',
-              stimImg: getCol(r, 'GambarStimulus', 'Gambar Stimulus') || stimFromSheet.img || '',
+              stim: getCol(r, 'Stimulus', 'Teks Stimulus', 'Wacana', 'Bacaan') || stimFromSheet.text || '',
+              stimImg: getCol(r, 'GambarStimulus', 'Gambar Stimulus', 'URL Gambar Stimulus', 'Link Gambar Stimulus') || stimFromSheet.img || '',
               stimPx: 460,
               tanya,
-              img: getCol(r, 'Gambar', 'Gambar Soal', 'URL Gambar'),
+              img,
               px: 460,
               opsi,
-              kunci: getCol(r, 'Kunci', 'Kunci Jawaban'),
-              label: tipe === 'KATEGORI' ? (getCol(r, 'LabelKategori', 'Label') || 'Benar|Salah') : '',
-              elemen: getCol(r, 'Elemen'),
-              sub: getCol(r, 'SubElemen', 'Sub-elemen', 'Sub Elemen'),
+              kunci: getCol(r, 'Kunci', 'Kunci Jawaban', 'Jawaban Benar', 'Jawaban', 'Key', 'Answer'),
+              label: tipe === 'KATEGORI' ? (getCol(r, 'LabelKategori', 'Label Kategori', 'Label', 'Kolom Kategori') || 'Benar|Salah') : '',
+              elemen: getCol(r, 'Elemen', 'Domain', 'Materi', 'Komponen', 'KD'),
+              sub: getCol(r, 'SubElemen', 'Sub-elemen', 'Sub Elemen', 'Subdomain', 'Submateri', 'Indikator'),
               aktif,
-              tglAktif: getCol(r, 'TglAktif', 'Tgl Aktif', 'Tanggal Aktif')
+              tglAktif
             });
 
-            // Otomatis daftarkan & aktifkan mapel baru
-            const ms = getMapelCfg(m);
-            ms.aktif = true;
-            touchedMapels.add(m);
             totalImported++;
           });
         });
 
-        for (const m of touchedMapels) {
-          DB.banks[m].sort((a, b) => num(a.no, 0) - num(b.no, 0));
-          await persistBank(m);
+        if (totalImported === 0) {
+          showMsg(
+            'Soal Tidak Terbaca dari Excel',
+            `Tidak ada baris soal yang cocok ditemukan pada file "${file.name}".\n\n` +
+            `Pastikan file memiliki kolom "Pertanyaan" (atau "Soal") dan "Mapel".\n\n` +
+            `Info sheet yang terbaca:\n${sheetDiag.join('\n')}\n\n` +
+            `Tips: Klik "Unduh Template Excel" lalu salin soal Anda ke template tersebut.`
+          );
+          return;
         }
-        if (touchedMapels.size) await persistConfig();
 
-        showBusy(false);
+        // 3. Gabungkan ke DB lokal & simpan batch ke Firebase tanpa terganggu onSnapshot
+        const touchedMapels = Object.keys(importedByMapel);
+        isSyncingBatch = true;
+
+        const mergedSnapshots = {};
+        touchedMapels.forEach(m => {
+          const existing = Array.isArray(DB.banks[m]) ? DB.banks[m].slice() : [];
+          const combined = existing.concat(importedByMapel[m]);
+          combined.sort((a, b) => num(a.no, 0) - num(b.no, 0));
+          DB.banks[m] = combined;
+          mergedSnapshots[m] = combined;
+          const ms = getMapelCfg(m);
+          ms.aktif = true;
+          collapsedGroups[m] = false;
+        });
+
+        let allCloudOk = true;
+        for (const m of touchedMapels) {
+          const ok = await persistBank(m, mergedSnapshots[m]);
+          if (!ok) allCloudOk = false;
+        }
+        await persistConfig();
+
+        // 4. Pastikan soal yang baru diunggah langsung terlihat di layar Bank Soal
+        if ($('cariSoal')) $('cariSoal').value = '';
+        if ($('fltMapelSoal')) {
+          $('fltMapelSoal').value = touchedMapels.length === 1 ? touchedMapels[0] : '';
+        }
+
         renderAdminSoal();
         renderMapelAktifList();
         populateLoginMapel();
-        showToast(`Berhasil mengimpor ${totalImported} soal (${Array.from(touchedMapels).join(', ')}).`);
+
+        showToast(
+          allCloudOk
+            ? `Berhasil mengimpor ${totalImported} soal ke: ${touchedMapels.join(', ')}`
+            : `${totalImported} soal tampil lokal, namun gagal sinkron ke Cloud Firebase.`
+        );
       } catch (e) {
-        showBusy(false);
         showMsg('Gagal Impor Soal', e.message || String(e));
+      } finally {
+        isSyncingBatch = false;
+        showBusy(false);
+        if (input) input.value = '';
       }
     }
 
