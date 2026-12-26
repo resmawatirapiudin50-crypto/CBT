@@ -740,7 +740,7 @@
         </div>
       </div>
       <div class="hdr-right">
-        <button type="button" class="fb-pill" id="fbBadgeTop" onclick="bukaDiagnostikFB()" title="Klik untuk cek status & diagnostik Firebase">
+        <button type="button" class="fb-pill" id="fbBadgeTop" onclick="bukaDiagnostikFB()" title="Klik untuk cek status &amp; diagnostik Firebase">
           <span class="fb-dot" id="fbDotTop"></span>
           <span id="fbTextTop">Menghubungkan...</span>
         </button>
@@ -832,10 +832,15 @@
 
       <!-- 5. HASIL UJIAN SISWA -->
       <div id="pHasil" class="card wide" hidden>
-        <h2>Ujian Telah Selesai</h2>
+        <h2 id="hTitle">Ujian Telah Selesai</h2>
         <p class="sub" id="hSub">Terima kasih, jawaban Anda telah tersimpan di server.</p>
+        <div id="hPendingBanner" hidden style="background:#fef2f2;border:1.5px solid #f87171;color:#991b1b;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;line-height:1.55">
+          <b>&#9888; Jawaban Akhir Belum Terkirim ke Server!</b>
+          <div id="hPendingText" style="margin:4px 0 10px">Periksa koneksi internet Anda dan <b>jangan tutup browser ini</b> sampai status berubah terkirim. Sistem otomatis mencoba mengirim ulang setiap 5 detik.</div>
+          <button type="button" class="btn btn-sm btn-red" id="btnRetrySubmit" onclick="retryPendingFinals(true)">&#128260; Kirim Ulang Sekarang</button>
+        </div>
         <div id="hBox" style="background:#faf2f7;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px;text-align:center"></div>
-        <button type="button" class="btn btn-blue btn-block" onclick="keluarKeLogin()">Selesai &amp; Kembali ke Login</button>
+        <button type="button" class="btn btn-blue btn-block" onclick="konfirmKeluarDariHasil()">Selesai &amp; Kembali ke Login</button>
       </div>
     </div>
   </div>
@@ -948,15 +953,19 @@
         <div class="adm-card">
           <div class="flex justify-between items-center flex-wrap gap-2 mb-3">
             <h3 style="margin:0">Pengaturan Umum &amp; Identitas Yayasan</h3>
-            <span class="badge bg-blue" id="cfgProjectBadge">Proyek: cbtmutahir</span>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="badge bg-gray" id="cfgCloudSaveStatus">Menunggu sinkronisasi Cloud...</span>
+              <span class="badge bg-blue" id="cfgProjectBadge">Proyek: cbtmutahir</span>
+            </div>
           </div>
+
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label class="a-lbl">Nama Sekolah / Yayasan</label>
+              <label class="a-lbl">Nama Yayasan / Sekolah</label>
               <input type="text" id="cfgSekolah" class="a-inp" placeholder="YAYASAN MUTAKHIR PETIR">
             </div>
             <div>
-              <label class="a-lbl">Jadwal Ujian Umum (Info Kartu)</label>
+              <label class="a-lbl">Jadwal / Keterangan Umum</label>
               <input type="text" id="cfgJadwal" class="a-inp" placeholder="Senin - Selasa, 26 - 27 Desember 2026">
             </div>
             <div>
@@ -999,9 +1008,10 @@
               <h3 style="margin:0">Aktifkan Mata Pelajaran (Menu Login Siswa)</h3>
               <p class="note" style="margin:2px 0 0">Hanya mata pelajaran yang dicentang yang muncul di pilihan login siswa. Upload Excel soal mapel baru otomatis menambah daftar ini.</p>
             </div>
-            <div class="flex gap-2">
+            <div class="flex gap-2 flex-wrap">
               <input type="text" id="newMapelInp" class="a-inp" style="width:190px" placeholder="Nama Mapel baru...">
               <button type="button" class="btn btn-sm btn-blue" onclick="tambahMapelBaru()">+ Tambah Mapel</button>
+              <button type="button" class="btn btn-sm btn-green" onclick="aktifkanSemuaMapel()" title="Aktifkan &amp; buka semua mata pelajaran sekaligus di HP &amp; PC siswa">&#10004; Aktifkan &amp; Buka Semua</button>
             </div>
           </div>
           <div id="mapelAktifList" class="flex flex-wrap gap-2"></div>
@@ -1009,91 +1019,109 @@
 
         <div class="adm-card">
           <div class="flex justify-between items-center flex-wrap gap-2 mb-3">
-            <h3 style="margin:0">Pengaturan Detail per Mata Pelajaran</h3>
+            <div>
+              <h3 style="margin:0">Pengaturan Detail per Mata Pelajaran</h3>
+              <p class="note" style="margin:2px 0 0">Pilih mata pelajaran untuk mengatur token, jadwal buka/tutup, durasi, acak soal, bobot nilai, dan KKM.</p>
+            </div>
             <div class="flex items-center gap-2">
-              <label class="a-lbl" style="margin:0">Pilih Mapel:</label>
-              <select id="cfgMapelSelect" class="a-sel" style="width:220px" onchange="loadMapelCfgForm()"></select>
+              <label for="cfgMapelSelect" class="a-lbl" style="margin:0;white-space:nowrap">Pilih Mapel:</label>
+              <select id="cfgMapelSelect" class="a-sel" style="width:210px" onchange="loadMapelCfgForm(true)"></select>
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="sm:col-span-2">
-              <label class="a-lbl">Nama Tes</label>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div class="md:col-span-2 lg:col-span-2">
+              <label class="a-lbl" for="msNamaTes">Nama Tes</label>
               <input type="text" id="msNamaTes" class="a-inp" placeholder="Try Out 1 Matematika SMP/SMK 2027">
             </div>
             <div>
-              <label class="a-lbl">Token Ujian</label>
-              <div class="flex gap-1">
-                <input type="text" id="msToken" class="a-inp" style="text-transform:uppercase">
-                <button type="button" class="btn btn-sm btn-outline" onclick="genTokenMapel()" title="Acak Token Baru">&#127922;</button>
-                <button type="button" class="btn btn-sm btn-outline" onclick="resetTokenMapel()" title="Reset ke Token Awal">&#8634; Reset</button>
-              </div>
-              <div class="note" id="msTokenAwalInfo" style="font-size:11px;margin-top:3px"></div>
-            </div>
-            <div>
-              <label class="a-lbl">Token Berlaku Sampai (Opsional)</label>
-              <input type="datetime-local" id="msTokenExp" class="a-inp">
+              <label class="a-lbl" for="msStatus">Status Mapel</label>
+              <select id="msStatus" class="a-sel">
+                <option value="BUKA">BUKA (Bebas diakses sesuai token)</option>
+                <option value="TUTUP">TUTUP (Hentikan akses ujian)</option>
+                <option value="OTOMATIS">OTOMATIS (Ikuti jadwal buka/tutup)</option>
+              </select>
             </div>
 
             <div>
-              <label class="a-lbl">Durasi (menit)</label>
+              <label class="a-lbl" for="msToken">Token Ujian</label>
+              <div class="flex gap-1.5 items-center">
+                <input type="text" id="msToken" class="a-inp" style="text-transform:uppercase;font-weight:700" placeholder="MTK2027">
+                <button type="button" class="btn btn-sm btn-outline" onclick="genTokenMapel()" title="Acak token baru">&#127922;</button>
+                <button type="button" class="btn btn-sm btn-yel" onclick="resetTokenMapel()" title="Kembalikan ke token awal">&#8634; Reset</button>
+              </div>
+              <div class="note" id="msTokenAwalInfo" style="margin-top:3px">Token awal: -</div>
+            </div>
+            <div>
+              <label class="a-lbl" for="msTokenExp">Kedaluwarsa Token (Opsional)</label>
+              <input type="datetime-local" id="msTokenExp" class="a-inp">
+            </div>
+            <div>
+              <label class="a-lbl" for="msDurasi">Durasi Ujian (Menit)</label>
               <input type="number" id="msDurasi" class="a-inp" min="5" value="90">
             </div>
+
             <div>
-              <label class="a-lbl">Status Ujian</label>
-              <select id="msStatus" class="a-sel">
-                <option value="BUKA">BUKA (Dibuka Paksa)</option>
-                <option value="TUTUP">TUTUP (Ditutup Paksa)</option>
-                <option value="OTOMATIS">OTOMATIS (Ikut Waktu Buka/Tutup)</option>
-              </select>
-            </div>
-            <div>
-              <label class="a-lbl">Waktu Buka (Status OTOMATIS)</label>
+              <label class="a-lbl" for="msBuka">Jadwal Buka (Mode OTOMATIS)</label>
               <input type="datetime-local" id="msBuka" class="a-inp">
             </div>
             <div>
-              <label class="a-lbl">Waktu Tutup (Status OTOMATIS)</label>
+              <label class="a-lbl" for="msTutup">Jadwal Tutup (Mode OTOMATIS)</label>
               <input type="datetime-local" id="msTutup" class="a-inp">
             </div>
-
             <div>
-              <label class="a-lbl">Acak Urutan Soal</label>
-              <select id="msAcakSoal" class="a-sel"><option value="YA">YA</option><option value="TIDAK">TIDAK</option></select>
-            </div>
-            <div>
-              <label class="a-lbl">Acak Urutan Pilihan</label>
-              <select id="msAcakPilihan" class="a-sel"><option value="YA">YA</option><option value="TIDAK">TIDAK</option></select>
-            </div>
-            <div>
-              <label class="a-lbl">Batas Pelanggaran</label>
+              <label class="a-lbl" for="msBatasPel">Batas Maks. Pelanggaran</label>
               <input type="number" id="msBatasPel" class="a-inp" min="1" value="3">
             </div>
+
             <div>
-              <label class="a-lbl">Tampilkan Nilai ke Siswa</label>
-              <select id="msTampilNilai" class="a-sel"><option value="YA">YA</option><option value="TIDAK">TIDAK</option></select>
+              <label class="a-lbl" for="msAcakSoal">Acak Urutan Soal</label>
+              <select id="msAcakSoal" class="a-sel">
+                <option value="YA">YA</option>
+                <option value="TIDAK">TIDAK</option>
+              </select>
             </div>
+            <div>
+              <label class="a-lbl" for="msAcakPilihan">Acak Pilihan Jawaban</label>
+              <select id="msAcakPilihan" class="a-sel">
+                <option value="YA">YA</option>
+                <option value="TIDAK">TIDAK</option>
+              </select>
+            </div>
+            <div>
+              <label class="a-lbl" for="msTampilNilai">Tampilkan Nilai ke Siswa</label>
+              <select id="msTampilNilai" class="a-sel">
+                <option value="YA">YA (Tampil setelah selesai)</option>
+                <option value="TIDAK">TIDAK (Disembunyikan)</option>
+              </select>
+            </div>
+          </div>
 
-            <div><label class="a-lbl">Poin PG</label><input type="number" step="0.5" id="msPPG" class="a-inp" value="2"></div>
-            <div><label class="a-lbl">Poin MCMA</label><input type="number" step="0.5" id="msPMCMA" class="a-inp" value="2"></div>
-            <div><label class="a-lbl">Poin Kategori</label><input type="number" step="0.5" id="msPKat" class="a-inp" value="3"></div>
-            <div><label class="a-lbl">Poin Esai (Maks)</label><input type="number" step="0.5" id="msPEsai" class="a-inp" value="5"></div>
-
-            <div><label class="a-lbl">KKM / Ketuntasan (%)</label><input type="number" step="0.01" id="msKKM" class="a-inp" value="70"></div>
-            <div><label class="a-lbl">Batas Istimewa (&ge;)</label><input type="number" step="0.01" id="msBIstimewa" class="a-inp" value="95"></div>
-            <div><label class="a-lbl">Batas Baik (&ge;)</label><input type="number" step="0.01" id="msBBaik" class="a-inp" value="76.67"></div>
-            <div><label class="a-lbl">Batas Memadai (&ge;)</label><input type="number" step="0.01" id="msBMemadai" class="a-inp" value="50"></div>
+          <div class="mt-4 pt-3" style="border-top:1px dashed var(--line)">
+            <div class="text-xs font-bold mb-2" style="color:var(--hd2)">Bobot Poin per Tipe Soal &amp; Batas Predikat / KKM</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+              <div><label class="a-lbl" for="msPPG">Poin PG</label><input type="number" step="0.5" min="0" id="msPPG" class="a-inp" value="2"></div>
+              <div><label class="a-lbl" for="msPMCMA">Poin MCMA</label><input type="number" step="0.5" min="0" id="msPMCMA" class="a-inp" value="2"></div>
+              <div><label class="a-lbl" for="msPKat">Poin Kategori</label><input type="number" step="0.5" min="0" id="msPKat" class="a-inp" value="3"></div>
+              <div><label class="a-lbl" for="msPEsai">Poin Esai</label><input type="number" step="0.5" min="0" id="msPEsai" class="a-inp" value="5"></div>
+              <div><label class="a-lbl" for="msKKM">KKM</label><input type="number" step="0.5" min="0" max="100" id="msKKM" class="a-inp" value="70"></div>
+              <div><label class="a-lbl" for="msBIstimewa">Batas Istimewa</label><input type="number" step="0.01" min="0" max="100" id="msBIstimewa" class="a-inp" value="95"></div>
+              <div><label class="a-lbl" for="msBBaik">Batas Baik</label><input type="number" step="0.01" min="0" max="100" id="msBBaik" class="a-inp" value="76.67"></div>
+              <div><label class="a-lbl" for="msBMemadai">Batas Memadai</label><input type="number" step="0.01" min="0" max="100" id="msBMemadai" class="a-inp" value="50"></div>
+            </div>
           </div>
         </div>
 
         <div class="adm-card">
-          <h3>Pengaturan Waktu Sesi (Sesi 1 - 6)</h3>
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div><label class="a-lbl">Sesi 1</label><input type="text" id="sesiW_1" class="a-inp" placeholder="07.00 - 08.30"></div>
-            <div><label class="a-lbl">Sesi 2</label><input type="text" id="sesiW_2" class="a-inp" placeholder="08.45 - 10.15"></div>
-            <div><label class="a-lbl">Sesi 3</label><input type="text" id="sesiW_3" class="a-inp" placeholder="10.30 - 12.00"></div>
-            <div><label class="a-lbl">Sesi 4</label><input type="text" id="sesiW_4" class="a-inp" placeholder="12.45 - 14.15"></div>
-            <div><label class="a-lbl">Sesi 5</label><input type="text" id="sesiW_5" class="a-inp" placeholder="14.30 - 16.00"></div>
-            <div><label class="a-lbl">Sesi 6</label><input type="text" id="sesiW_6" class="a-inp" placeholder="16.15 - 17.45"></div>
+          <h3 style="margin:0 0 6px">Pengaturan Waktu Sesi (1 - 6)</h3>
+          <p class="note" style="margin:0 0 12px">Label jam ini ditampilkan pada tabel Siswa dan Kartu Peserta Ujian sesuai nomor sesi masing-masing.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div><label class="a-lbl" for="sesiW_1">Sesi 1</label><input type="text" id="sesiW_1" class="a-inp" placeholder="07.00 - 08.30"></div>
+            <div><label class="a-lbl" for="sesiW_2">Sesi 2</label><input type="text" id="sesiW_2" class="a-inp" placeholder="08.45 - 10.15"></div>
+            <div><label class="a-lbl" for="sesiW_3">Sesi 3</label><input type="text" id="sesiW_3" class="a-inp" placeholder="10.30 - 12.00"></div>
+            <div><label class="a-lbl" for="sesiW_4">Sesi 4</label><input type="text" id="sesiW_4" class="a-inp" placeholder="12.45 - 14.15"></div>
+            <div><label class="a-lbl" for="sesiW_5">Sesi 5</label><input type="text" id="sesiW_5" class="a-inp" placeholder="14.30 - 16.00"></div>
+            <div><label class="a-lbl" for="sesiW_6">Sesi 6</label><input type="text" id="sesiW_6" class="a-inp" placeholder="16.15 - 17.45"></div>
           </div>
         </div>
 
@@ -1105,7 +1133,7 @@
               <input type="file" accept=".json" hidden onchange="importBackupJSON(this)">
             </label>
           </div>
-          <button type="button" class="btn btn-blue" onclick="simpanPengaturan()">&#10004; Simpan Semua Pengaturan ke Cloud</button>
+          <button type="button" class="btn btn-blue" id="btnSimpanPengaturan" onclick="simpanPengaturan()">&#10004; Simpan Semua Pengaturan ke Cloud</button>
         </div>
       </div>
 
@@ -1115,10 +1143,10 @@
           <div class="flex justify-between items-center flex-wrap gap-2 mb-3">
             <h3 style="margin:0">Tambah / Edit Data Siswa &amp; Import Excel</h3>
             <div class="flex gap-2 flex-wrap">
-              <button type="button" class="btn btn-sm btn-outline" onclick="downloadTemplateSiswa()">&#11015; Unduh Template Excel</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="downloadTemplateSiswa()">&#11015; Template Excel Siswa</button>
               <label class="btn btn-sm btn-green cursor-pointer">
                 &#11014; Upload Excel Siswa
-                <input type="file" id="inpExcelSiswa" accept=".xlsx,.xls,.csv" hidden onchange="importSiswaExcel(this)">
+                <input type="file" accept=".xlsx,.xls,.csv" hidden onchange="importSiswaExcel(this)">
               </label>
             </div>
           </div>
@@ -1190,23 +1218,35 @@
       <!-- TAB 3: BANK SOAL -->
       <div id="tab_soal" hidden>
         <div class="adm-card">
-          <div class="flex justify-between items-center flex-wrap gap-2 mb-3">
+          <div class="flex justify-between items-start flex-wrap gap-2 mb-3">
             <div>
-              <h3 style="margin:0">Manajemen Bank Soal (Dikelompokkan per Mapel)</h3>
-              <p class="note" style="margin:2px 0 0">Aktifkan soal, atur tanggal aktif per soal, tambahkan gambar, atau unggah massal via Excel (PG, MCMA, KATEGORI, ESAI).</p>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 style="margin:0">Manajemen Bank Soal (Dikelompokkan per Mapel)</h3>
+                <span class="badge bg-gray" id="soalCloudStatus">Cek status Cloud...</span>
+              </div>
+              <p class="note" style="margin:2px 0 0">Aktifkan soal, atur tanggal aktif per soal, unggah massal via Excel, lalu pastikan status berubah hijau <b>Tersimpan di Cloud</b> agar soal tidak hilang saat refresh.</p>
             </div>
             <div class="flex gap-2 flex-wrap">
-              <button type="button" class="btn btn-sm btn-outline" onclick="downloadTemplateSoal()">&#11015; Unduh Template Excel</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="downloadTemplateSoal()">&#11015; Template Excel Soal</button>
               <label class="btn btn-sm btn-green cursor-pointer">
                 &#11014; Upload Excel Soal
-                <input type="file" id="inpExcelSoal" accept=".xlsx,.xls,.csv" hidden onchange="importSoalExcel(this)">
+                <input type="file" accept=".xlsx,.xls,.csv" hidden onchange="importSoalExcel(this)">
               </label>
               <button type="button" class="btn btn-sm btn-blue" onclick="bukaModalSoal()">+ Tambah Soal Manual</button>
+              <button type="button" class="btn btn-sm btn-blue" id="btnUploadBankCloud" style="background:var(--hd2)" onclick="uploadSemuaSoalKeCloud()" title="Upload &amp; simpan semua bank soal ke Firebase Cloud">&#9729; Upload ke Cloud</button>
+              <button type="button" class="btn btn-sm btn-outline" id="btnTarikBankCloud" onclick="tarikSoalDariCloud()" title="Ambil ulang bank soal terbaru dari Firebase Cloud">&#128260; Muat dari Cloud</button>
             </div>
           </div>
 
+          <div id="soalCloudAlert" hidden class="mb-3 p-3 rounded-lg flex justify-between items-center gap-3 flex-wrap text-xs" style="background:#fef3c7;border:1.5px solid #f59e0b;color:#78350f">
+            <div id="soalCloudAlertText" style="line-height:1.5"></div>
+            <button type="button" class="btn btn-sm btn-yel" onclick="uploadSemuaSoalKeCloud()">&#9729; Upload Semua ke Cloud Sekarang</button>
+          </div>
+
           <div class="flex gap-2 flex-wrap items-center">
-            <select id="fltMapelSoal" class="a-sel" style="width:220px" onchange="renderAdminSoal()"></select>
+            <select id="fltMapelSoal" class="a-sel" style="width:220px" onchange="renderAdminSoal()">
+              <option value="">Semua Mata Pelajaran</option>
+            </select>
             <input type="text" id="cariSoal" class="a-inp" style="width:260px" placeholder="Cari pertanyaan / nomor..." oninput="renderAdminSoal()">
           </div>
         </div>
@@ -1926,281 +1966,741 @@ service cloud.firestore {
 
     let DB = getSeedDB();
     window.DB = DB;
+
+    // ---------- Helper Mapel, Kunci Hasil & Pengacakan Soal ----------
+    function resultKey(user, mapel) {
+      return sanitizeId(`${String(user || '').trim()}__${String(mapel || '').trim()}`);
+    }
+
+    function getAllMapelList() {
+      const set = new Set();
+      Object.keys((DB.config && DB.config.mapelSettings) || {}).forEach(m => {
+        if (m && String(m).trim()) set.add(String(m).trim());
+      });
+      Object.keys(DB.banks || {}).forEach(m => {
+        if (m && String(m).trim()) set.add(String(m).trim());
+      });
+      return Array.from(set);
+    }
+
+    function getInitialTokenMapel(mapel) {
+      const seedSettings = getSeedDB().config.mapelSettings || {};
+      if (seedSettings[mapel] && seedSettings[mapel].tokenAwal) {
+        return String(seedSettings[mapel].tokenAwal).trim().toUpperCase();
+      }
+      const existing = DB.config && DB.config.mapelSettings && DB.config.mapelSettings[mapel];
+      if (existing && existing.tokenAwal) {
+        return String(existing.tokenAwal).trim().toUpperCase();
+      }
+      return getDefaultMapelCfg(mapel).tokenAwal;
+    }
+
+    function getMapelCfg(mapel) {
+      if (!DB.config) DB.config = getSeedDB().config;
+      if (!DB.config.mapelSettings) DB.config.mapelSettings = {};
+      const key = String(mapel || '').trim() || 'Matematika';
+      if (!DB.config.mapelSettings[key]) {
+        DB.config.mapelSettings[key] = getDefaultMapelCfg(key);
+      }
+      if (!DB.config.mapelSettings[key].tokenAwal) {
+        DB.config.mapelSettings[key].tokenAwal = getInitialTokenMapel(key);
+      }
+      return DB.config.mapelSettings[key];
+    }
+
+    function buildExamItems(questions, ms, seed) {
+      const baseSeed = num(seed, 123456);
+      const orderedQs = (ms && ms.acakSoal === 'TIDAK')
+        ? questions.slice()
+        : seededShuffle(questions, baseSeed);
+      return orderedQs.map((q, idx) => {
+        const tipe = String(q.tipe || 'PG').toUpperCase();
+        const opsiLen = Array.isArray(q.opsi) ? q.opsi.length : 0;
+        let optOrder = Array.from({ length: opsiLen }, (_, i) => i);
+        if ((tipe === 'PG' || tipe === 'MCMA') && opsiLen > 1 && (!ms || ms.acakPilihan !== 'TIDAK')) {
+          optOrder = seededShuffle(optOrder, baseSeed + num(q.no, idx + 1) * 97 + 13);
+        }
+        return {
+          q,
+          qKey: String(q.no),
+          optOrder
+        };
+      });
+    }
+
+    const SESSION_KEY = 'cbt_yaumu_session_v1';
+    const EXAM_REC_KEY = 'cbt_yaumu_active_exam_rec_v1';
+    const RESULT_REC_KEY = 'cbt_yaumu_last_result_rec_v1';
+    const DB_CACHE_KEY = 'cbt_yaumu_db_cache_v1';
+    const PENDING_FINAL_KEY = 'cbt_yaumu_pending_finals_v1';
+    const DIRTY_BANKS_KEY = 'cbt_yaumu_dirty_banks_v1';
+    const BANK_SYNC_KEY = 'cbt_yaumu_bank_sync_v1';
+
     let fase = 'login'; // login | data | tes | exam | konfirm | hasil | admin
     let currentAdminTab = 'pengaturan';
+    let adminAuthenticated = false;
+    let adminConfigDirty = false;
+    let cfgDirtyBound = false;
+    let dirtyConfig = false;
+    let dirtyStudents = false;
+    const dirtyBanks = new Set();
+    let bankSyncInfo = {};
+    let lastBanksSyncAt = 0;
+    let isUploadingBanks = false;
     let isSyncingBatch = false;
     let examState = null;
     let pendingStudent = null;
     let pendingMapel = '';
+    let lastResultRec = null;
+    let lastResultKey = '';
     let pendingSaveRev = 0;
     let savedRev = 0;
     let isSavingNow = false;
     let autoSaveId = null;
     let esaiDebounceId = null;
     let retrySaveId = null;
+    let pendingFinalRetryId = null;
+    let isRetryingFinals = false;
     let timerId = null;
     let fontScale = 15;
     let antiCheatActive = false;
+    let enteredFullscreen = false;
     let lastViolationTs = 0;
     let loginFailMap = {};
     let collapsedGroups = {};
     let activeKoreksiKey = '';
+    let filterKelasSiswa = '';
+    let filterMapelSoal = '';
+    let filterHasilMapel = '';
+    let filterHasilKelas = '';
+    let filterHasilStatus = '';
+    let _quickCfgTimer = null;
 
-    function getAllMapelList() {
-      const set = new Set([
-        ...Object.keys((DB.config && DB.config.mapelSettings) || {}),
-        ...Object.keys(DB.banks || {})
-      ]);
-      return Array.from(set).filter(Boolean);
+    // ---------- Utilitas Tanggal, ID Soal & Opsi ----------
+    function dateISOFromMs(ms) {
+      const d = ms ? new Date(ms) : new Date();
+      if (isNaN(d.getTime())) return todayISO();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
     }
 
-    function getMapelCfg(mapel) {
-      if (!DB.config.mapelSettings) DB.config.mapelSettings = {};
-      if (!DB.config.mapelSettings[mapel]) {
-        DB.config.mapelSettings[mapel] = getDefaultMapelCfg(mapel);
+    function generateQuestionUid() {
+      return 'q_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function trimTrailingEmpty(arr) {
+      const out = Array.isArray(arr) ? arr.slice() : [];
+      while (out.length > 0 && !String(out[out.length - 1] == null ? '' : out[out.length - 1]).trim()) {
+        out.pop();
       }
-      return DB.config.mapelSettings[mapel];
+      return out;
     }
 
-    function getInitialTokenMapel(mapel) {
-      const ms = (DB.config && DB.config.mapelSettings && DB.config.mapelSettings[mapel]) || null;
-      if (ms && ms.tokenAwal) return String(ms.tokenAwal).trim().toUpperCase();
-      const seedMs = getSeedDB().config.mapelSettings[mapel];
-      if (seedMs && seedMs.tokenAwal) return seedMs.tokenAwal;
-      return getDefaultMapelCfg(mapel).tokenAwal;
+    function findDuplicateQuestionNos(list) {
+      const seen = new Set();
+      const dups = new Set();
+      (list || []).forEach(q => {
+        const key = String(q.no);
+        if (seen.has(key)) dups.add(key);
+        else seen.add(key);
+      });
+      return dups;
     }
 
-    function resultKey(user, mapel) {
-      return sanitizeId(String(user || '').trim()) + '__' + sanitizeId(String(mapel || '').trim());
+    // ---------- Penyimpanan Sesi (Tahan F5) & Cache Lokal ----------
+    function ssGet(k) {
+      try { return sessionStorage.getItem(k); } catch (e) { return null; }
+    }
+    function ssSet(k, v) {
+      try { sessionStorage.setItem(k, v); } catch (e) {}
+    }
+    function ssDel(k) {
+      try { sessionStorage.removeItem(k); } catch (e) {}
+    }
+    function lsGet(k) {
+      try { return localStorage.getItem(k); } catch (e) { return null; }
+    }
+    function lsSet(k, v) {
+      try { localStorage.setItem(k, v); } catch (e) {}
     }
 
-    // ---------- Clipboard & Diagnostik Firebase ----------
-    function copyTextSafe(txt, okMsg, fallbackTitle) {
+    function saveDbCache() {
       try {
-        const ta = document.createElement('textarea');
-        ta.value = txt;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        ta.style.top = '0';
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        const ok = document.execCommand('copy');
-        document.body.removeChild(ta);
-        if (ok) {
-          showToast(okMsg || 'Berhasil disalin!');
-          return true;
+        lsSet(DB_CACHE_KEY, JSON.stringify({
+          config: DB.config,
+          students: DB.students,
+          banks: DB.banks,
+          results: DB.results,
+          savedAt: Date.now()
+        }));
+      } catch (e) {
+        console.warn('Cache lokal penuh, hanya menyimpan config:', e);
+        try {
+          lsSet(DB_CACHE_KEY, JSON.stringify({
+            config: DB.config,
+            savedAt: Date.now()
+          }));
+        } catch (e2) {}
+      }
+    }
+
+    // Simpan daftar bank soal yang belum terkirim ke Cloud agar aman saat F5
+    function saveDirtyBanks() {
+      try {
+        lsSet(DIRTY_BANKS_KEY, JSON.stringify(Array.from(dirtyBanks)));
+      } catch (e) {}
+    }
+
+    function loadDirtyBanks() {
+      try {
+        const raw = lsGet(DIRTY_BANKS_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        dirtyBanks.clear();
+        if (Array.isArray(arr)) {
+          arr.forEach(m => {
+            if (m && String(m).trim() && Object.prototype.hasOwnProperty.call(DB.banks || {}, String(m))) {
+              dirtyBanks.add(String(m));
+            }
+          });
         }
       } catch (e) {}
-      showMsg(fallbackTitle || 'Salin Manual', txt);
-      return false;
     }
 
-    function salinRules() {
-      const txt = $('rulesPre') ? $('rulesPre').textContent : '';
-      copyTextSafe(txt, 'Firestore Rules disalin! Tempel di Firebase Console -> Firestore -> Rules -> Publish.', 'Salin Firestore Rules');
+    function saveBankSyncInfo() {
+      try {
+        lsSet(BANK_SYNC_KEY, JSON.stringify({
+          map: bankSyncInfo || {},
+          lastAt: lastBanksSyncAt || 0
+        }));
+      } catch (e) {}
     }
 
-    function salinDiagError() {
-      const d = (window.FB && window.FB.getDiag) ? window.FB.getDiag() : {};
-      const report = [
-        `Proyek: ${d.projectId || 'cbtmutahir'}`,
-        `AppId Path: ${d.appId || '-'}`,
-        `URL: ${location.href}`,
-        `Status: ${d.state || '-'} (${d.message || '-'})`,
-        `UID Auth: ${d.uid || '-'}`,
-        `Error Code: ${d.errorCode || '-'}`,
-        `Error Detail: ${d.errorDetail || '-'}`
-      ].join('\n');
-      copyTextSafe(report, 'Detail error disalin ke clipboard.', 'Detail Diagnostik Firebase');
+    function loadBankSyncInfo() {
+      try {
+        const raw = lsGet(BANK_SYNC_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed === 'object') {
+          bankSyncInfo = (parsed.map && typeof parsed.map === 'object') ? parsed.map : {};
+          lastBanksSyncAt = num(parsed.lastAt, 0);
+        }
+      } catch (e) {}
     }
 
-    function updateFbBadge(state, text, detail) {
-      const dots = [$('fbDotTop'), $('fbDotAdm')];
-      const txts = [$('fbTextTop'), $('fbTextAdm')];
-      dots.forEach(d => {
-        if (!d) return;
-        d.classList.remove('ok', 'err');
-        if (state === 'ok') d.classList.add('ok');
-        else if (state === 'err') d.classList.add('err');
-      });
-      txts.forEach(t => { if (t) t.textContent = text || ''; });
+    function updateSoalCloudStatus() {
+      const badge = $('soalCloudStatus');
+      const alertEl = $('soalCloudAlert');
+      const alertTxt = $('soalCloudAlertText');
+      const dirtyList = Array.from(dirtyBanks).filter(m => Object.prototype.hasOwnProperty.call(DB.banks || {}, m));
+      const allMapels = Object.keys(DB.banks || {});
+      const totalSoal = allMapels.reduce((sum, m) => sum + ((DB.banks[m] || []).length), 0);
 
-      const alertEl = $('admFbAlert');
-      const alertTxt = $('admFbAlertText');
+      if (badge) {
+        badge.classList.remove('bg-gray', 'bg-green', 'bg-yel', 'bg-red', 'bg-blue');
+        if (dirtyList.length > 0) {
+          badge.classList.add('bg-yel');
+          badge.textContent = `Belum di Cloud: ${dirtyList.length} mapel`;
+        } else if (lastBanksSyncAt > 0) {
+          badge.classList.add('bg-green');
+          badge.textContent = `Tersimpan di Cloud • ${totalSoal} soal • ${new Date(lastBanksSyncAt).toLocaleTimeString('id-ID')}`;
+        } else {
+          badge.classList.add('bg-gray');
+          badge.textContent = `${allMapels.length} mapel (${totalSoal} soal) — Cek Cloud`;
+        }
+      }
+
       if (alertEl && alertTxt) {
-        if (state === 'err') {
+        if (dirtyList.length > 0) {
           alertEl.hidden = false;
-          alertTxt.textContent = detail || text || 'Gagal terhubung ke Firestore.';
+          alertTxt.innerHTML = `<b>${dirtyList.length} mapel soal belum tersimpan di Firebase Cloud:</b> ${dirtyList.map(esc).join(', ')}. Soal tetap aman di browser ini meski direfresh, namun <b>belum muncul di HP/komputer siswa</b> sebelum diupload ke Cloud.`;
         } else {
           alertEl.hidden = true;
+          alertTxt.textContent = '';
         }
       }
-      if ($('cfgProjectBadge') && window.FB && window.FB.getDiag) {
-        const d = window.FB.getDiag();
-        $('cfgProjectBadge').textContent = 'Proyek: ' + (d.projectId || 'cbtmutahir');
-      }
-    }
-    window.updateFbBadge = updateFbBadge;
-
-    function bukaDiagnostikFB() {
-      const d = (window.FB && window.FB.getDiag) ? window.FB.getDiag() : {
-        state: 'wait',
-        message: 'Modul Firebase belum siap',
-        projectId: 'cbtmutahir',
-        appId: 'cbt-smpn3-cikeusal',
-        errorCode: 'sdk-not-loaded',
-        errorDetail: 'Pastikan internet aktif dan gstatic.com tidak diblokir firewall/ad-blocker.'
-      };
-      const isFile = location.protocol === 'file:';
-      const code = String(d.errorCode || '').toLowerCase();
-      const det = String(d.errorDetail || '').toLowerCase();
-      let saran = '';
-      if (isFile) {
-        saran = 'File dibuka langsung lewat file://. Unggah ke hosting (GitHub Pages / Netlify / hosting sekolah) atau jalankan lewat Live Server (http://localhost).';
-      } else if (code.includes('sdk-not-loaded') || code.includes('sdk-load-failed')) {
-        saran = 'Script SDK Firebase dari www.gstatic.com gagal dimuat. Periksa koneksi internet, matikan ekstensi ad-blocker sementara, atau pastikan firewall jaringan tidak memblokir gstatic.com.';
-      } else if (code.includes('operation-not-allowed') || code.includes('configuration-not-found')) {
-        saran = 'Buka Firebase Console -> Authentication -> Sign-in method -> aktifkan Anonymous -> klik Save.';
-      } else if (code.includes('unauthorized-domain')) {
-        const hostHint = location.hostname || 'domain-anda';
-        saran = `Buka Firebase Console -> Authentication -> Settings -> Authorized domains -> klik Add domain lalu masukkan: ${hostHint}`;
-      } else if (code.includes('custom-token-mismatch') || code.includes('invalid-custom-token')) {
-        saran = 'Token autentikasi tidak cocok dengan proyek cbtmutahir. Muat ulang halaman (Ctrl+Shift+R) agar memakai Anonymous Auth proyek cbtmutahir.';
-      } else if (code.includes('permission-denied') || det.includes('missing or insufficient permissions')) {
-        saran = 'Buka Firebase Console -> Firestore Database -> tab Rules -> klik tombol "Salin Rules Firestore" di bawah, tempelkan, lalu klik Publish.';
-      } else if (code.includes('not-found') || det.includes('database (default) does not exist')) {
-        saran = 'Database Firestore (default) belum dibuat di proyek cbtmutahir. Buka Firebase Console -> Firestore -> Create database (pilih asia-southeast2 Jakarta).';
-      } else if (code.includes('unavailable') || code.includes('network-request-failed') || det.includes('timeout')) {
-        saran = 'Koneksi ke server Google/Firebase terhambat atau timeout. Cek koneksi internet, matikan VPN/ad-blocker, atau coba jaringan lain (misalnya hotspot HP), lalu klik Tes Koneksi lagi.';
-      } else if (d.state === 'ok') {
-        saran = 'Koneksi ke Cloud Firestore aktif dan sinkronisasi real-time berjalan normal.';
-      } else {
-        saran = 'Pastikan internet aktif, Firestore Database (default) sudah dibuat, Anonymous Auth aktif, dan Firestore Rules sudah dipublish.';
-      }
-
-      const badgeCls = d.state === 'ok' ? 'bg-green' : (d.state === 'err' ? 'bg-red' : 'bg-yel');
-      $('diagBody').innerHTML = `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div style="background:#faf2f7;padding:10px;border-radius:8px;border:1px solid var(--line)">
-            <div class="note">Status Koneksi</div>
-            <div class="mt-1"><span class="badge ${badgeCls}">${esc(d.message || d.state)}</span></div>
-          </div>
-          <div style="background:#faf2f7;padding:10px;border-radius:8px;border:1px solid var(--line)">
-            <div class="note">Proyek Firebase / Jalur</div>
-            <div class="font-semibold text-xs mt-1">${esc(d.projectId || 'cbtmutahir')} / ${esc(d.appId || '-')}</div>
-          </div>
-        </div>
-        <div style="background:#f8fafc;padding:10px;border-radius:8px;border:1px solid #e2e8f0;font-size:12.5px">
-          <div><b>Host saat ini:</b> ${esc(location.origin || location.protocol)}</div>
-          <div><b>Mode Transport:</b> ${esc(d.transport || 'Long-Polling')}</div>
-          <div><b>UID Anonymous:</b> ${esc(d.uid || '-')}</div>
-          ${d.errorCode ? `<div style="color:#b91c1c"><b>Kode Error:</b> ${esc(d.errorCode)}</div>` : ''}
-          ${d.errorDetail ? `<div style="color:#b91c1c"><b>Detail:</b> ${esc(d.errorDetail)}</div>` : ''}
-        </div>
-        <div style="background:#fef9c3;padding:10px 12px;border-radius:8px;border:1px solid #fde047;color:#713f12;font-size:12.5px">
-          <b>Saran Perbaikan:</b> ${esc(saran)}
-        </div>
-      `;
-      $('diagModal').hidden = false;
     }
 
-    async function tesKoneksiFirebase() {
-      if (!window.FB || !window.FB.testConnection) {
-        bukaDiagnostikFB();
-        showMsg('Modul Firebase Belum Siap', 'Script Firebase belum selesai dimuat atau terblokir jaringan/ad-blocker. Cek detail di jendela diagnostik.');
+    function loadDbCache() {
+      try {
+        const raw = lsGet(DB_CACHE_KEY);
+        if (!raw) return false;
+        const cached = JSON.parse(raw);
+        if (!cached || typeof cached !== 'object') return false;
+        const seedCfg = getSeedDB().config;
+        if (cached.config && typeof cached.config === 'object') {
+          DB.config = Object.assign({}, seedCfg, cached.config);
+          if (!DB.config.sesiWaktu) DB.config.sesiWaktu = Object.assign({}, seedCfg.sesiWaktu);
+          if (!DB.config.mapelSettings) DB.config.mapelSettings = Object.assign({}, seedCfg.mapelSettings);
+          if (typeof DB.config.hitungMasukUlangPelanggaran !== 'boolean') {
+            DB.config.hitungMasukUlangPelanggaran = true;
+          }
+        }
+        if (Array.isArray(cached.students)) DB.students = cached.students;
+        if (cached.banks && typeof cached.banks === 'object') DB.banks = cached.banks;
+        if (cached.results && typeof cached.results === 'object') DB.results = cached.results;
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function saveActiveExamCache(rec) {
+      if (!rec) { ssDel(EXAM_REC_KEY); return; }
+      try { ssSet(EXAM_REC_KEY, JSON.stringify(rec)); } catch (e) {}
+    }
+
+    function loadActiveExamCache() {
+      try {
+        const raw = ssGet(EXAM_REC_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+
+    function saveLastResultCache(key, rec) {
+      lastResultKey = key || '';
+      lastResultRec = rec || null;
+      if (!rec) { ssDel(RESULT_REC_KEY); return; }
+      try { ssSet(RESULT_REC_KEY, JSON.stringify({ key: lastResultKey, rec })); } catch (e) {}
+    }
+
+    function loadLastResultCache() {
+      try {
+        const raw = ssGet(RESULT_REC_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+
+    function clearStudentSessionStorage() {
+      ssDel(EXAM_REC_KEY);
+      ssDel(RESULT_REC_KEY);
+      lastResultKey = '';
+      lastResultRec = null;
+    }
+
+    // ---------- Antrean Retry Pengiriman Jawaban Akhir ----------
+    function loadPendingFinals() {
+      try {
+        const raw = lsGet(PENDING_FINAL_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+      } catch (e) { return {}; }
+    }
+
+    function savePendingFinals(map) {
+      try { lsSet(PENDING_FINAL_KEY, JSON.stringify(map || {})); } catch (e) {}
+    }
+
+    function enqueuePendingFinal(key, rec) {
+      const map = loadPendingFinals();
+      map[key] = rec;
+      savePendingFinals(map);
+    }
+
+    function removePendingFinal(key) {
+      const map = loadPendingFinals();
+      if (map[key]) {
+        delete map[key];
+        savePendingFinals(map);
+      }
+    }
+
+    function isPendingFinal(key) {
+      if (!key) return false;
+      return !!loadPendingFinals()[key];
+    }
+
+    function startPendingFinalRetry() {
+      if (pendingFinalRetryId) return;
+      pendingFinalRetryId = setInterval(() => {
+        retryPendingFinals(false);
+      }, 5000);
+    }
+
+    function stopPendingFinalRetry() {
+      if (pendingFinalRetryId) {
+        clearInterval(pendingFinalRetryId);
+        pendingFinalRetryId = null;
+      }
+    }
+
+    async function retryPendingFinals(manual = false) {
+      if (isRetryingFinals) return;
+      const queue = loadPendingFinals();
+      const keys = Object.keys(queue);
+      if (keys.length === 0) {
+        stopPendingFinalRetry();
         return;
       }
-      showBusy(true, 'Menguji koneksi baca/tulis Firebase...');
-      try {
-        const res = await window.FB.testConnection();
-        showBusy(false);
-        if (res.ok) {
-          showToast('Koneksi Firebase BERHASIL! (' + res.projectId + ')');
-          if (!$('diagModal').hidden) bukaDiagnostikFB();
-        } else {
-          showMsg('Tes Koneksi Gagal', (res.errorCode ? `[${res.errorCode}] ` : '') + (res.errorDetail || 'Tidak dapat mengakses Firestore.'));
-          bukaDiagnostikFB();
+      isRetryingFinals = true;
+      if (manual) showBusy(true, 'Mengirim ulang jawaban akhir ke server...');
+      let sentCount = 0;
+      let lastErr = '';
+      for (const k of keys) {
+        const rec = queue[k];
+        if (!rec) { removePendingFinal(k); continue; }
+        try {
+          await persistResult(k, rec);
+          removePendingFinal(k);
+          DB.results[k] = rec;
+          saveDbCache();
+          sentCount++;
+          const activeCache = loadActiveExamCache();
+          if (activeCache && (activeCache.key === k || resultKey(activeCache.user, activeCache.mapel) === k)) {
+            ssDel(EXAM_REC_KEY);
+          }
+          if (fase === 'hasil' && lastResultKey === k) {
+            showResultScreen(rec, getMapelCfg(rec.mapel), false);
+          }
+        } catch (e) {
+          lastErr = (e && e.message) ? e.message : String(e);
         }
-      } catch (e) {
-        showBusy(false);
-        showMsg('Error', String(e && e.message ? e.message : e));
-        bukaDiagnostikFB();
       }
+      if (manual) showBusy(false);
+      isRetryingFinals = false;
+      if (Object.keys(loadPendingFinals()).length === 0) {
+        stopPendingFinalRetry();
+        if (sentCount > 0) showToast('Jawaban akhir berhasil terkirim ke server Cloud!');
+      } else if (manual) {
+        showMsg('Masih Belum Terkirim', `Koneksi ke server Firebase belum berhasil:\n${lastErr || 'Periksa internet Anda.'}\n\nJangan tutup browser ini — sistem akan terus mencoba otomatis.`);
+      }
+    }
+
+    function handleSessionResetByAdmin(mapel) {
+      stopExamTimersAndAntiCheat();
+      pendingSaveRev = 0;
+      savedRev = 0;
+      isSavingNow = false;
+      examState = null;
+      keluarKeLogin();
+      showMsg(
+        'Sesi Direset oleh Admin',
+        `Sesi ujian Anda untuk mata pelajaran "${mapel || '-'}" telah direset oleh administrator.\n\nSilakan login kembali dan masukkan token dari pengawas untuk memulai ulang.`
+      );
+    }
+
+    async function konfirmKeluarDariHasil() {
+      const key = lastResultKey || (lastResultRec && (lastResultRec.key || resultKey(lastResultRec.user, lastResultRec.mapel)));
+      if (key && isPendingFinal(key)) {
+        const ok = await askConfirm(
+          'Jawaban Belum Terkirim!',
+          'Jawaban akhir Anda BELUM berhasil terkirim ke server Cloud.\n\nDisarankan menunggu di halaman ini sampai status berubah terkirim.\n\nTetap kembali ke login? (Sistem tetap mencoba mengirim ulang selama tab ini belum ditutup.)'
+        );
+        if (!ok) return;
+      }
+      keluarKeLogin();
+    }
+
+    function saveSessionState() {
+      try {
+        const payload = {
+          fase,
+          adminAuthenticated: !!adminAuthenticated,
+          adminTab: currentAdminTab || 'pengaturan',
+          activeCfgMapel: activeCfgMapel || '',
+          filterKelasSiswa: filterKelasSiswa || '',
+          filterMapelSoal: filterMapelSoal || '',
+          filterHasilMapel: filterHasilMapel || '',
+          filterHasilKelas: filterHasilKelas || '',
+          filterHasilStatus: filterHasilStatus || '',
+          pendingUser: pendingStudent ? String(pendingStudent.user) : '',
+          pendingMapel: pendingMapel || '',
+          examKey: examState ? examState.key : '',
+          examIdx: examState ? examState.idx : 0,
+          examMapel: examState ? examState.mapel : '',
+          examUser: examState && examState.student ? String(examState.student.user) : '',
+          examConfirmedOnServer: !!(examState && examState.confirmedOnServer),
+          lastResultKey: lastResultKey || '',
+          fontScale: fontScale || 15,
+          ts: Date.now()
+        };
+        ssSet(SESSION_KEY, JSON.stringify(payload));
+        if (examState && examState.rec) saveActiveExamCache(examState.rec);
+      } catch (e) {}
+    }
+
+    function loadSessionState() {
+      try {
+        const raw = ssGet(SESSION_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+
+    function updateCfgSaveStatus(kind, text) {
+      const el = $('cfgCloudSaveStatus');
+      if (!el) return;
+      el.classList.remove('bg-gray', 'bg-green', 'bg-yel', 'bg-red', 'bg-blue');
+      if (kind === 'ok') el.classList.add('bg-green');
+      else if (kind === 'wait') el.classList.add('bg-yel');
+      else if (kind === 'err') el.classList.add('bg-red');
+      else el.classList.add('bg-gray');
+      el.textContent = text;
+    }
+
+    function waitForFBReady(maxMs = 7000) {
+      if (window.FB && window.FB.saveConfig) return Promise.resolve(true);
+      return new Promise(resolve => {
+        const start = Date.now();
+        const t = setInterval(() => {
+          if (window.FB && window.FB.saveConfig) {
+            clearInterval(t);
+            resolve(true);
+          } else if (Date.now() - start >= maxMs) {
+            clearInterval(t);
+            resolve(false);
+          }
+        }, 150);
+      });
     }
 
     // ---------- Sinkronisasi dari Cloud Firebase ----------
-    window.onFBUpdate = function(kind, payload) {
+    window.onFBUpdate = function(kind, payload, meta) {
       if (isSyncingBatch) return;
       if (kind === 'config' && payload) {
         const seedCfg = getSeedDB().config;
+        const incomingTs = num(payload.updatedAt, 0);
+        const localTs = num(DB.config && DB.config.updatedAt, 0);
+        if (dirtyConfig && localTs > incomingTs) return;
+
         DB.config = Object.assign({}, seedCfg, payload);
         if (!DB.config.sesiWaktu) DB.config.sesiWaktu = Object.assign({}, seedCfg.sesiWaktu);
         if (!DB.config.mapelSettings) DB.config.mapelSettings = Object.assign({}, seedCfg.mapelSettings);
         if (typeof DB.config.hitungMasukUlangPelanggaran !== 'boolean') {
           DB.config.hitungMasukUlangPelanggaran = true;
         }
+        saveDbCache();
         refreshBrandingLogos();
         refreshLoginMapelDropdown();
-        if (fase === 'admin' && currentAdminTab === 'pengaturan') renderAdminPengaturan();
+        if (fase === 'exam' && examState) {
+          examState.ms = getMapelCfg(examState.mapel);
+        }
+        if (fase === 'admin' && currentAdminTab === 'pengaturan') {
+          if (!adminConfigDirty) {
+            renderAdminPengaturan();
+            updateCfgSaveStatus('ok', 'Tersinkron dari Cloud' + (incomingTs ? ' • ' + new Date(incomingTs).toLocaleTimeString('id-ID') : ''));
+          } else {
+            updateCfgSaveStatus('wait', 'Perubahan lokal belum disimpan ke Cloud');
+          }
+        }
       } else if (kind === 'students' && Array.isArray(payload)) {
+        if (dirtyStudents) return;
         DB.students = payload;
+        saveDbCache();
         if (fase === 'admin' && currentAdminTab === 'siswa') renderAdminSiswa();
       } else if (kind === 'banks' && payload && typeof payload === 'object') {
-        DB.banks = payload;
+        const nextBanks = Object.assign({}, payload);
+        dirtyBanks.forEach(bm => {
+          if (Object.prototype.hasOwnProperty.call(DB.banks || {}, bm)) {
+            nextBanks[bm] = DB.banks[bm];
+          }
+        });
+        Object.keys(payload).forEach(bm => {
+          if (!dirtyBanks.has(bm)) {
+            bankSyncInfo[bm] = bankSyncInfo[bm] || Date.now();
+          }
+        });
+        DB.banks = nextBanks;
+        lastBanksSyncAt = Date.now();
+        saveBankSyncInfo();
+        saveDbCache();
         refreshLoginMapelDropdown();
+        if (fase === 'exam' && examState && (!examState.items || examState.items.length === 0)) {
+          const qs = getActiveQuestionsForMapel(examState.mapel, dateISOFromMs(examState.rec && examState.rec.startTime));
+          if (qs.length) {
+            examState.items = buildExamItems(qs, examState.ms, examState.rec.seed || 123456);
+            renderSoal();
+          }
+        }
         if (fase === 'admin') {
           if (currentAdminTab === 'soal') renderAdminSoal();
-          if (currentAdminTab === 'pengaturan') renderAdminPengaturan();
+          if (currentAdminTab === 'pengaturan' && !adminConfigDirty) renderMapelAktifList();
         }
       } else if (kind === 'results' && payload && typeof payload === 'object') {
-        // Jaga agar jawaban lokal siswa yang sedang aktif tidak tertimpa snapshot lama
-        const activeKey = (fase === 'exam' && examState) ? examState.key : '';
+        const fromCache = !!(meta && meta.fromCache);
+        const activeKey = ((fase === 'exam' || fase === 'konfirm') && examState) ? examState.key : '';
+        const pendingFinals = loadPendingFinals();
         const nextRes = Object.assign({}, payload);
-        if (activeKey && DB.results[activeKey] && pendingSaveRev > savedRev) {
-          nextRes[activeKey] = DB.results[activeKey];
+
+        if (activeKey && examState && !pendingFinals[activeKey]) {
+          const remoteRec = nextRes[activeKey];
+          const localRec = DB.results[activeKey] || examState.rec;
+          if (!remoteRec) {
+            if (!fromCache && examState.confirmedOnServer) {
+              const resetMapel = examState.mapel;
+              delete DB.results[activeKey];
+              saveDbCache();
+              handleSessionResetByAdmin(resetMapel);
+              return;
+            }
+            if (localRec) nextRes[activeKey] = localRec;
+          } else {
+            examState.confirmedOnServer = true;
+            if (remoteRec.status === 'Selesai' && localRec && localRec.status !== 'Selesai') {
+              DB.results = nextRes;
+              Object.keys(pendingFinals).forEach(pk => {
+                if (pendingFinals[pk]) nextRes[pk] = pendingFinals[pk];
+              });
+              saveDbCache();
+              stopExamTimersAndAntiCheat();
+              ssDel(EXAM_REC_KEY);
+              examState = null;
+              showResultScreen(remoteRec, getMapelCfg(remoteRec.mapel), false);
+              return;
+            }
+            const localNewer = pendingSaveRev > savedRev || num(localRec && localRec.updatedAt, 0) > num(remoteRec.updatedAt, 0);
+            if (localNewer && localRec) {
+              nextRes[activeKey] = localRec;
+            } else {
+              examState.rec = Object.assign({}, remoteRec);
+              saveActiveExamCache(examState.rec);
+            }
+          }
         }
+
+        Object.keys(pendingFinals).forEach(pk => {
+          if (pendingFinals[pk]) nextRes[pk] = pendingFinals[pk];
+        });
+
         DB.results = nextRes;
+        saveDbCache();
         if (fase === 'admin' && currentAdminTab === 'hasil') renderAdminHasil();
+        if (fase === 'hasil' && lastResultKey && !pendingFinals[lastResultKey] && DB.results[lastResultKey]) {
+          lastResultRec = DB.results[lastResultKey];
+          showResultScreen(lastResultRec, getMapelCfg(lastResultRec.mapel), false);
+        }
       }
     };
 
+    window.onFBReconnected = async function() {
+      try {
+        if (dirtyConfig) {
+          const ok = await persistConfig(true);
+          if (ok && fase === 'admin') updateCfgSaveStatus('ok', 'Tersinkron ke Cloud • ' + new Date().toLocaleTimeString('id-ID'));
+        }
+        if (dirtyStudents) await persistStudents(true);
+        if (dirtyBanks.size > 0 && !isUploadingBanks) {
+          for (const bm of Array.from(dirtyBanks)) {
+            if (Object.prototype.hasOwnProperty.call(DB.banks || {}, bm)) {
+              await persistBank(bm, true);
+            }
+          }
+          if (fase === 'admin' && currentAdminTab === 'soal') renderAdminSoal();
+        }
+        if (Object.keys(loadPendingFinals()).length > 0) {
+          await retryPendingFinals(false);
+        }
+        if ((fase === 'exam' || fase === 'konfirm') && examState && pendingSaveRev > savedRev) {
+          if (examState.confirmedOnServer && window.FB && window.FB.checkResultExists) {
+            const chk = await window.FB.checkResultExists(examState.key);
+            if (!chk.exists) {
+              const resetMapel = examState.mapel;
+              delete DB.results[examState.key];
+              saveDbCache();
+              handleSessionResetByAdmin(resetMapel);
+              return;
+            }
+          }
+          flushExamSave();
+        }
+      } catch (e) {}
+    };
+
+    window.addEventListener('storage', ev => {
+      if (ev.key !== DB_CACHE_KEY || !ev.newValue || isSyncingBatch) return;
+      try {
+        const cached = JSON.parse(ev.newValue);
+        if (!cached || typeof cached !== 'object') return;
+        if (cached.config && num(cached.config.updatedAt, 0) > num(DB.config && DB.config.updatedAt, 0)) {
+          DB.config = Object.assign({}, getSeedDB().config, cached.config);
+          refreshBrandingLogos();
+          refreshLoginMapelDropdown();
+          if (fase === 'admin' && currentAdminTab === 'pengaturan' && !adminConfigDirty) renderAdminPengaturan();
+        }
+      } catch (e) {}
+    });
+
     // ---------- Persistensi ke Firebase ----------
-    async function persistConfig() {
-      if (!window.FB || !window.FB.saveConfig) return true;
+    async function persistConfig(silent = false) {
+      saveDbCache();
+      const ready = await waitForFBReady(silent ? 1500 : 7000);
+      if (!ready || !window.FB || !window.FB.saveConfig) {
+        dirtyConfig = true;
+        updateCfgSaveStatus('err', 'Belum terkirim ke Cloud (Offline)');
+        if (!silent) showMsg('Belum Terhubung ke Cloud', 'Perubahan tersimpan sementara di browser ini, tetapi BELUM terkirim ke Firebase cbtmutahir.\n\nPastikan internet aktif & cek badge status koneksi di pojok kanan atas.');
+        return false;
+      }
       try {
         await window.FB.saveConfig(DB.config);
+        dirtyConfig = false;
+        updateCfgSaveStatus('ok', 'Tersinkron ke Cloud • ' + new Date().toLocaleTimeString('id-ID'));
         return true;
       } catch (e) {
-        showMsg('Gagal Simpan Pengaturan', 'Perubahan tersimpan lokal sementara, tetapi gagal ke Firebase:\n' + (e.message || e));
+        dirtyConfig = true;
+        updateCfgSaveStatus('err', 'Gagal simpan ke Cloud');
+        if (!silent) showMsg('Gagal Simpan Pengaturan ke Cloud', 'Perubahan tersimpan lokal sementara, tetapi gagal ke Firebase:\n' + (e.message || e));
         return false;
       }
     }
 
-    async function persistStudents() {
-      if (!window.FB || !window.FB.saveStudents) return true;
+    async function persistStudents(silent = false) {
+      saveDbCache();
+      const ready = await waitForFBReady(silent ? 1500 : 7000);
+      if (!ready || !window.FB || !window.FB.saveStudents) {
+        dirtyStudents = true;
+        if (!silent) showMsg('Belum Terhubung ke Cloud', 'Data siswa tersimpan lokal sementara, tetapi BELUM terkirim ke Firebase cbtmutahir.');
+        return false;
+      }
       try {
         await window.FB.saveStudents(DB.students);
+        dirtyStudents = false;
         return true;
       } catch (e) {
-        showMsg('Gagal Simpan Siswa', 'Gagal mengirim data siswa ke Firebase:\n' + (e.message || e));
+        dirtyStudents = true;
+        if (!silent) showMsg('Gagal Simpan Siswa', 'Gagal mengirim data siswa ke Firebase:\n' + (e.message || e));
         return false;
       }
     }
 
-    async function persistBank(mapel) {
-      if (!window.FB || !window.FB.saveBank) return true;
+    async function persistBank(mapel, silent = false) {
+      dirtyBanks.add(mapel);
+      saveDirtyBanks();
+      saveDbCache();
+      updateSoalCloudStatus();
+
+      if (!silent && window.FB && window.FB.ensureConnected) {
+        try { await window.FB.ensureConnected(); } catch (e) {}
+      }
+      const ready = await waitForFBReady(silent ? 1500 : 8000);
+      if (!ready || !window.FB || !window.FB.saveBank) {
+        updateSoalCloudStatus();
+        if (!silent) showMsg('Belum Terhubung ke Cloud', `Bank soal "${mapel}" tersimpan lokal sementara (tetap aman saat refresh), tetapi BELUM terkirim ke Firebase cbtmutahir.\n\nKlik tombol "Upload ke Cloud" setelah koneksi aktif.`);
+        return false;
+      }
       try {
         await window.FB.saveBank(mapel, DB.banks[mapel] || []);
+        dirtyBanks.delete(mapel);
+        saveDirtyBanks();
+        bankSyncInfo[mapel] = Date.now();
+        lastBanksSyncAt = bankSyncInfo[mapel];
+        saveBankSyncInfo();
+        updateSoalCloudStatus();
         return true;
       } catch (e) {
-        showMsg('Gagal Simpan Soal', `Gagal menyimpan bank soal ${mapel} ke Firebase:\n` + (e.message || e));
+        dirtyBanks.add(mapel);
+        saveDirtyBanks();
+        updateSoalCloudStatus();
+        if (!silent) showMsg('Gagal Simpan Soal ke Cloud', `Soal "${mapel}" tetap aman di browser ini (tidak hilang saat refresh), tetapi gagal dikirim ke Firebase:\n` + (e.message || e));
         return false;
       }
     }
 
     async function persistResult(key, rec) {
-      if (!window.FB || !window.FB.saveResult) return true;
+      saveDbCache();
+      if (examState && examState.key === key) saveActiveExamCache(rec);
+      const ready = await waitForFBReady(5000);
+      if (!ready || !window.FB || !window.FB.saveResult) {
+        throw new Error('Firebase belum terhubung');
+      }
       await window.FB.saveResult(key, rec);
       return true;
     }
@@ -2268,27 +2768,72 @@ service cloud.firestore {
       examState = null;
       pendingStudent = null;
       pendingMapel = '';
+      adminAuthenticated = false;
+      adminConfigDirty = false;
+      clearStudentSessionStorage();
       fase = 'login';
+      saveSessionState();
       $('e1').textContent = '';
       $('e2').textContent = '';
       $('e3').textContent = '';
       $('dToken').value = '';
+      if ($('uUser')) $('uUser').value = '';
+      if ($('uPass')) {
+        $('uPass').value = '';
+        $('uPass').type = 'password';
+      }
       refreshLoginMapelDropdown();
       showScreen('pLogin');
     }
 
-    // ==================== ALUR LOGIN & UJIAN SISWA ====================
-    function prosesLoginSiswa() {
-      $('e1').textContent = '';
-      if (DB.config.ujianAktif === false) {
-        $('e1').textContent = 'Ujian sedang dinonaktifkan oleh administrator.';
-        return;
+    function populateDobFields(tglLahir) {
+      if (tglLahir && /^\d{4}-\d{2}-\d{2}$/.test(tglLahir)) {
+        const [yy, mm, dd] = tglLahir.split('-');
+        if ($('dobY').querySelector(`option[value="${yy}"]`)) $('dobY').value = yy;
+        $('dobM').value = mm;
+        $('dobD').value = dd;
       }
+    }
+
+    function renderKonfirmTesScreen(sw, mapel, ms, isResuming, qLen) {
+      $('tNama').value = ms.namaTes || mapel;
+      $('tStatus').value = isResuming ? 'Melanjutkan Tes (Jawaban Sebelumnya Tersimpan)' : 'Tes Baru';
+      $('tAlok').value = `${num(ms.durasi, 90)} Menit (${qLen} Soal)`;
+      const batas = num(ms.batasPelanggaran, 3);
+      $('tCatat').innerHTML = `
+        <b>Peraturan Ujian:</b><br>
+        &bull; Dilarang berpindah tab/jendela, keluar layar penuh, atau menyalin soal.<br>
+        &bull; Batas maksimal pelanggaran: <b>${batas} kali</b> (melebihi batas = ujian dikirim otomatis).<br>
+        &bull; Jawaban tersimpan otomatis secara real-time ke server (aman saat F5).
+      `;
+      $('e3').textContent = '';
+      $('btnMulaiTes').textContent = isResuming ? 'Lanjutkan Tes' : 'Mulai Tes';
+      fase = 'tes';
+      saveSessionState();
+      showScreen('pTes');
+    }
+
+    // ==================== ALUR LOGIN & UJIAN SISWA ====================
+    async function prosesLoginSiswa() {
+      $('e1').textContent = '';
       const u = $('uUser').value.trim();
       const p = $('uPass').value.trim();
-      const mapel = $('uMapel').value;
+      let mapel = $('uMapel').value;
       if (!u || !p) {
         $('e1').textContent = 'Username dan password wajib diisi.';
+        return;
+      }
+
+      if (window.FB && window.FB.isInitialSynced && !window.FB.isInitialSynced()) {
+        showBusy(true, 'Menyinkronkan data ujian dari Cloud...');
+        try { await window.FB.waitForInitialSync(9000); } catch (e) {}
+        showBusy(false);
+        refreshLoginMapelDropdown();
+        mapel = $('uMapel').value || mapel;
+      }
+
+      if (DB.config.ujianAktif === false) {
+        $('e1').textContent = 'Ujian sedang dinonaktifkan oleh administrator.';
         return;
       }
       if (!mapel) {
@@ -2317,6 +2862,7 @@ service cloud.firestore {
       }
 
       delete loginFailMap[u];
+      clearStudentSessionStorage();
       pendingStudent = sw;
       pendingMapel = mapel;
       $('dUser').value = sw.user;
@@ -2324,15 +2870,10 @@ service cloud.firestore {
       $('dKelasMapel').value = `${sw.kelas} / ${mapel}`;
       $('dToken').value = '';
       $('e2').textContent = '';
-
-      if (sw.tglLahir && /^\d{4}-\d{2}-\d{2}$/.test(sw.tglLahir)) {
-        const [yy, mm, dd] = sw.tglLahir.split('-');
-        if ($('dobY').querySelector(`option[value="${yy}"]`)) $('dobY').value = yy;
-        $('dobM').value = mm;
-        $('dobD').value = dd;
-      }
+      populateDobFields(sw.tglLahir);
 
       fase = 'data';
+      saveSessionState();
       showScreen('pData');
     }
 
@@ -2346,23 +2887,31 @@ service cloud.firestore {
         }
         if (ms.tutup && !isResuming) {
           const tt = new Date(ms.tutup).getTime();
-          if (!isNaN(tt) && now > tt) return `Waktu masuk ujian sudah ditutup pada ${fmtDateTime(tt)}.`;
+          if (!isNaN(tt) && now > tt) return `Ujian sudah ditutup pada ${fmtDateTime(tt)}.`;
         }
       }
       return '';
     }
 
-    function getActiveQuestionsForMapel(mapel) {
-      const today = todayISO();
+    function getActiveQuestionsForMapel(mapel, refDateISO = '') {
+      const ref = refDateISO || todayISO();
       return (DB.banks[mapel] || [])
-        .filter(q => q.aktif !== false && (!q.tglAktif || q.tglAktif <= today))
+        .filter(q => q.aktif !== false && (!q.tglAktif || q.tglAktif <= ref))
         .sort((a, b) => num(a.no, 0) - num(b.no, 0));
+    }
+
+    function getQuestionsForRecord(rec) {
+      const refDate = rec && rec.startTime ? dateISOFromMs(rec.startTime) : todayISO();
+      const active = getActiveQuestionsForMapel(rec.mapel, refDate);
+      if (active.length > 0) return active;
+      const anyActive = (DB.banks[rec.mapel] || []).filter(q => q.aktif !== false);
+      return anyActive.length > 0 ? anyActive : (DB.banks[rec.mapel] || []);
     }
 
     async function prosesKonfirmData() {
       $('e2').textContent = '';
       if (!pendingStudent || !pendingMapel) { keluarKeLogin(); return; }
-      const ms = getMapelCfg(pendingMapel);
+      let ms = getMapelCfg(pendingMapel);
 
       if (DB.config.cekTglLahir && pendingStudent.tglLahir) {
         const chosen = `${$('dobY').value}-${$('dobM').value}-${$('dobD').value}`;
@@ -2373,7 +2922,21 @@ service cloud.firestore {
       }
 
       const tokInp = $('dToken').value.trim().toUpperCase();
-      const tokCfg = String(ms.token || '').trim().toUpperCase();
+      let tokCfg = String(ms.token || '').trim().toUpperCase();
+      const key = resultKey(pendingStudent.user, pendingMapel);
+      let ex = DB.results[key];
+      let isResuming = !!(ex && ex.status === 'Mengerjakan');
+      let schedErr = checkScheduleMapel(ms, isResuming);
+
+      if (((tokCfg && tokInp !== tokCfg) || schedErr) && window.FB && window.FB.refreshConfigNow) {
+        showBusy(true, 'Memeriksa token & jadwal terbaru dari Cloud...');
+        try { await window.FB.refreshConfigNow(); } catch (e) {}
+        showBusy(false);
+        ms = getMapelCfg(pendingMapel);
+        tokCfg = String(ms.token || '').trim().toUpperCase();
+        schedErr = checkScheduleMapel(ms, isResuming);
+      }
+
       if (tokCfg && tokInp !== tokCfg) {
         $('e2').textContent = 'Token ujian tidak valid. Periksa kembali token dari pengawas.';
         return;
@@ -2386,30 +2949,28 @@ service cloud.firestore {
         }
       }
 
-      const key = resultKey(pendingStudent.user, pendingMapel);
-      const ex = DB.results[key];
-
+      ex = DB.results[key];
       if (ex && ex.status === 'Selesai') {
         showResultScreen(ex, ms);
         return;
       }
 
-      const isResuming = !!(ex && ex.status === 'Mengerjakan');
-      const schedErr = checkScheduleMapel(ms, isResuming);
+      isResuming = !!(ex && ex.status === 'Mengerjakan');
+      schedErr = checkScheduleMapel(ms, isResuming);
       if (schedErr) {
         $('e2').textContent = schedErr;
         return;
       }
 
-      // Jika melanjutkan namun waktu sudah habis, langsung finalisasi
       if (isResuming) {
         const durMs = num(ms.durasi, 90) * 60000;
         const elapsed = Date.now() - (ex.startTime || Date.now());
         if (elapsed >= durMs) {
           showBusy(true, 'Waktu ujian sudah habis, menghitung nilai...');
-          const fin = await finalizeExamRecord(key, ex, 'Waktu habis saat siswa tidak terhubung');
+          const { fin, synced } = await finalizeExamRecord(key, ex, 'Waktu habis saat siswa tidak terhubung');
           showBusy(false);
-          showResultScreen(fin, ms);
+          if (synced) ssDel(EXAM_REC_KEY);
+          showResultScreen(fin, ms, !synced);
           return;
         }
       }
@@ -2420,34 +2981,37 @@ service cloud.firestore {
         return;
       }
 
-      $('tNama').value = ms.namaTes || pendingMapel;
-      $('tStatus').value = isResuming ? 'Melanjutkan Tes (Jawaban Sebelumnya Tersimpan)' : 'Tes Baru';
-      $('tAlok').value = `${num(ms.durasi, 90)} Menit (${qs.length} Soal)`;
-      const batas = num(ms.batasPelanggaran, 3);
-      $('tCatat').innerHTML = `
-        <b>Peraturan Ujian:</b><br>
-        &bull; Dilarang berpindah tab/jendela, keluar layar penuh, atau menyalin soal.<br>
-        &bull; Batas maksimal pelanggaran: <b>${batas} kali</b> (melebihi batas = ujian dikirim otomatis).<br>
-        &bull; Jawaban tersimpan otomatis secara real-time ke server.
-      `;
-      $('e3').textContent = '';
-      $('btnMulaiTes').textContent = isResuming ? 'Lanjutkan Tes' : 'Mulai Tes';
-      fase = 'tes';
-      showScreen('pTes');
+      renderKonfirmTesScreen(pendingStudent, pendingMapel, ms, isResuming, qs.length);
     }
 
-    function buildExamItems(qs, ms, seed) {
-      let ordered = qs.map((q, idx) => ({ q, origIdx: idx }));
-      if (ms.acakSoal === 'YA') ordered = seededShuffle(ordered, seed);
+    function enterExamScreen(sw, mapel, ms, rec, items, startIdx = 0, confirmedOnServer = false) {
+      examState = {
+        key: rec.key || resultKey(sw.user, mapel),
+        student: sw,
+        mapel,
+        ms,
+        items,
+        idx: Math.max(0, Math.min(Math.max(0, items.length - 1), num(startIdx, 0))),
+        rec,
+        confirmedOnServer: !!confirmedOnServer
+      };
 
-      return ordered.map((item, i) => {
-        const q = item.q;
-        let optOrder = (q.opsi || []).map((_, idx) => idx);
-        if ((q.tipe === 'PG' || q.tipe === 'MCMA') && ms.acakPilihan === 'YA' && optOrder.length > 1) {
-          optOrder = seededShuffle(optOrder, seed + (q.no || i + 1) * 97);
-        }
-        return { q, optOrder, qKey: String(q.no) };
-      });
+      $('xTes').textContent = ms.namaTes || mapel;
+      $('xWho').textContent = `${sw.nama} (${sw.kelas}) — ${sw.user}`;
+      refreshBrandingLogos();
+
+      fase = 'exam';
+      saveActiveExamCache(rec);
+      saveSessionState();
+      showScreen('pUjian');
+      renderSoal();
+      startExamTimer();
+      startAntiCheat();
+
+      clearInterval(autoSaveId);
+      autoSaveId = setInterval(() => {
+        if (fase === 'exam' && pendingSaveRev > savedRev) flushExamSave();
+      }, 20000);
     }
 
     async function mulaiUjian() {
@@ -2475,6 +3039,7 @@ service cloud.firestore {
           status: 'Mengerjakan',
           startTime: now,
           endTime: 0,
+          updatedAt: now,
           seed,
           jawaban: {},
           ragu: {},
@@ -2488,6 +3053,7 @@ service cloud.firestore {
         };
       } else {
         ex = Object.assign({}, ex);
+        ex.updatedAt = now;
         if (!ex.jawaban) ex.jawaban = {};
         if (!ex.ragu) ex.ragu = {};
         if (!ex.esaiSkor) ex.esaiSkor = {};
@@ -2499,6 +3065,7 @@ service cloud.firestore {
       }
 
       DB.results[key] = ex;
+      saveDbCache();
       const items = buildExamItems(qs, ms, ex.seed || 123456);
 
       examState = {
@@ -2508,13 +3075,13 @@ service cloud.firestore {
         ms,
         items,
         idx: 0,
-        rec: ex
+        rec: ex,
+        confirmedOnServer: isResuming
       };
 
       pendingSaveRev = 0;
       savedRev = 0;
 
-      // Cek jika pelanggaran masuk ulang langsung mencapai batas
       const batas = num(ms.batasPelanggaran, 3);
       if (isResuming && ex.pel >= batas) {
         showBusy(true, 'Batas pelanggaran tercapai, mengirim ujian...');
@@ -2523,29 +3090,19 @@ service cloud.firestore {
         return;
       }
 
+      let confirmedOnServer = isResuming;
       showBusy(true, 'Menyiapkan lembar ujian...');
       try {
         await persistResult(key, ex);
+        confirmedOnServer = true;
       } catch (e) {
+        pendingSaveRev = 1;
         setSaveIndicator('err', 'Menunggu jaringan...');
       }
       showBusy(false);
 
-      $('xTes').textContent = ms.namaTes || pendingMapel;
-      $('xWho').textContent = `${pendingStudent.nama} (${pendingStudent.kelas}) — ${pendingStudent.user}`;
-      refreshBrandingLogos();
-
-      fase = 'exam';
-      showScreen('pUjian');
-      renderSoal();
-      startExamTimer();
-      startAntiCheat();
+      enterExamScreen(pendingStudent, pendingMapel, ms, ex, items, 0, confirmedOnServer);
       tryFullscreen();
-
-      clearInterval(autoSaveId);
-      autoSaveId = setInterval(() => {
-        if (fase === 'exam' && pendingSaveRev > savedRev) flushExamSave();
-      }, 25000);
     }
 
     function setSaveIndicator(status, text) {
@@ -2560,6 +3117,10 @@ service cloud.firestore {
 
     function markDirtyAndSave(immediate = true) {
       if (!examState) return;
+      examState.rec.updatedAt = Date.now();
+      DB.results[examState.key] = examState.rec;
+      saveActiveExamCache(examState.rec);
+      saveDbCache();
       pendingSaveRev++;
       setSaveIndicator('wait', 'Menyimpan...');
       if (immediate) {
@@ -2582,7 +3143,10 @@ service cloud.firestore {
       setSaveIndicator('wait', 'Menyimpan...');
       try {
         DB.results[examState.key] = examState.rec;
+        saveActiveExamCache(examState.rec);
         await persistResult(examState.key, examState.rec);
+        examState.confirmedOnServer = true;
+        saveSessionState();
         savedRev = Math.max(savedRev, targetRev);
         clearTimeout(retrySaveId);
         if (pendingSaveRev > savedRev) {
@@ -2594,25 +3158,39 @@ service cloud.firestore {
         setSaveIndicator('err', 'Menunggu jaringan...');
         clearTimeout(retrySaveId);
         retrySaveId = setTimeout(() => {
-          if (fase === 'exam' && pendingSaveRev > savedRev) flushExamSave();
+          if ((fase === 'exam' || fase === 'konfirm') && pendingSaveRev > savedRev) flushExamSave();
         }, 5000);
       } finally {
         isSavingNow = false;
       }
-      if (needsReflush && fase === 'exam' && examState) {
+      if (needsReflush && (fase === 'exam' || fase === 'konfirm') && examState) {
         flushExamSave();
       }
     }
 
     window.addEventListener('online', () => {
-      if (fase === 'exam' && examState && pendingSaveRev > savedRev) {
+      if ((fase === 'exam' || fase === 'konfirm') && examState && pendingSaveRev > savedRev) {
         flushExamSave();
+      }
+      if (Object.keys(loadPendingFinals()).length > 0) {
+        retryPendingFinals(false);
+      }
+    });
+
+    window.addEventListener('beforeunload', e => {
+      const hasPendingFinal = Object.keys(loadPendingFinals()).length > 0;
+      const hasUnsavedExam = (fase === 'exam' || fase === 'konfirm') && examState && pendingSaveRev > savedRev;
+      if (hasPendingFinal || hasUnsavedExam) {
+        e.preventDefault();
+        e.returnValue = '';
       }
     });
 
     window.addEventListener('pagehide', () => {
-      if (fase === 'exam' && examState && pendingSaveRev > savedRev) {
-        flushExamSave();
+      saveSessionState();
+      if ((fase === 'exam' || fase === 'konfirm') && examState) {
+        saveActiveExamCache(examState.rec);
+        if (pendingSaveRev > savedRev) flushExamSave();
       }
     });
 
@@ -2621,7 +3199,11 @@ service cloud.firestore {
         const el = document.documentElement;
         if (!document.fullscreenElement && el.requestFullscreen) {
           const p = el.requestFullscreen();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
+          if (p && typeof p.then === 'function') {
+            p.then(() => { enteredFullscreen = true; }).catch(() => {});
+          }
+        } else if (document.fullscreenElement) {
+          enteredFullscreen = true;
         }
       } catch (e) {}
     }
@@ -2633,13 +3215,19 @@ service cloud.firestore {
     }
 
     function onWinBlur() {
-      if (antiCheatActive && fase === 'exam') {
-        triggerViolation('Meninggalkan jendela ujian');
-      }
+      if (!antiCheatActive || fase !== 'exam') return;
+      setTimeout(() => {
+        if (antiCheatActive && fase === 'exam' && !document.hasFocus()) {
+          triggerViolation('Meninggalkan jendela ujian');
+        }
+      }, 350);
     }
 
     function onFsChange() {
-      if (antiCheatActive && fase === 'exam' && !document.fullscreenElement) {
+      if (document.fullscreenElement) {
+        enteredFullscreen = true;
+      } else if (enteredFullscreen && antiCheatActive && fase === 'exam') {
+        enteredFullscreen = false;
         triggerViolation('Keluar dari mode layar penuh');
       }
     }
@@ -2693,6 +3281,7 @@ service cloud.firestore {
 
     function stopExamTimersAndAntiCheat() {
       stopAntiCheatListeners();
+      enteredFullscreen = false;
       clearInterval(timerId);
       clearInterval(autoSaveId);
       clearTimeout(esaiDebounceId);
@@ -2799,7 +3388,6 @@ service cloud.firestore {
       $('btnNext').innerHTML = idx === total - 1 ? 'Selesai Tes &#10004;' : 'Selanjutnya &rarr;';
       $('chkRagu').checked = !!(examState.rec.ragu && examState.rec.ragu[qKey]);
 
-      // Stimulus pane
       const hasStim = !!(String(q.stim || '').trim() || String(q.stimImg || '').trim());
       $('xSplit').className = hasStim ? 'split' : 'split one';
       $('xStimPane').hidden = !hasStim;
@@ -2813,7 +3401,6 @@ service cloud.firestore {
         renderKaTeX($('xStimPane'));
       }
 
-      // Soal pane
       const qImg = gUrl(q.img);
       const ans = (examState.rec.jawaban || {})[qKey];
       let bodyHtml = `
@@ -2886,7 +3473,6 @@ service cloud.firestore {
       const pane = $('xSoalPane');
       pane.innerHTML = bodyHtml;
 
-      // Bind event listeners secara aman sesuai tipe soal
       if (tipe === 'PG') {
         pane.querySelectorAll('input[name="ans_pg"]').forEach(inp => {
           inp.addEventListener('change', () => {
@@ -2949,6 +3535,7 @@ service cloud.firestore {
       if (idx < 0 || idx >= examState.items.length) return;
       if (pendingSaveRev > savedRev) flushExamSave();
       examState.idx = idx;
+      saveSessionState();
       tutupPanelSoal();
       renderSoal();
     }
@@ -2997,12 +3584,14 @@ service cloud.firestore {
         <div><b>Pelanggaran Tercatat:</b> ${num(examState.rec.pel, 0)}x</div>
       `;
       fase = 'konfirm';
+      saveSessionState();
       showScreen('pKonfirm');
     }
 
     function kembaliKeUjian() {
       if (!examState) { keluarKeLogin(); return; }
       fase = 'exam';
+      saveSessionState();
       showScreen('pUjian');
       renderSoal();
       tryFullscreen();
@@ -3021,8 +3610,7 @@ service cloud.firestore {
 
     function hitungNilaiRecord(rec) {
       const ms = getMapelCfg(rec.mapel);
-      const allQ = (DB.banks[rec.mapel] || []).filter(q => q.aktif !== false);
-      const qs = allQ.length ? allQ : (DB.banks[rec.mapel] || []);
+      const qs = getQuestionsForRecord(rec);
       const jawab = rec.jawaban || {};
       const esaiSkor = rec.esaiSkor || {};
       let poin = 0;
@@ -3076,24 +3664,31 @@ service cloud.firestore {
 
     async function finalizeExamRecord(key, rec, ket) {
       const fin = Object.assign({}, rec);
+      fin.key = key;
       if (!fin.jawaban) fin.jawaban = {};
       if (!fin.ragu) fin.ragu = {};
       if (!fin.esaiSkor) fin.esaiSkor = {};
       if (!Array.isArray(fin.pelLog)) fin.pelLog = [];
       fin.status = 'Selesai';
       fin.endTime = Date.now();
+      fin.updatedAt = fin.endTime;
       fin.ket = ket || 'Selesai dikerjakan siswa';
       const sc = hitungNilaiRecord(fin);
       fin.poin = sc.poin;
       fin.poinMax = sc.poinMax;
       fin.nilai = sc.nilai;
       DB.results[key] = fin;
+      enqueuePendingFinal(key, fin);
+      saveActiveExamCache(fin);
+      saveDbCache();
       try {
         await persistResult(key, fin);
+        removePendingFinal(key);
+        return { fin, synced: true, error: '' };
       } catch (e) {
-        showToast('Jawaban belum terkirim ke cloud. Periksa koneksi internet Anda!');
+        startPendingFinalRetry();
+        return { fin, synced: false, error: (e && e.message) ? e.message : String(e) };
       }
-      return fin;
     }
 
     let _submittingExam = false;
@@ -3103,18 +3698,34 @@ service cloud.firestore {
       stopExamTimersAndAntiCheat();
       const { key, rec, ms } = examState;
       showBusy(true, 'Menyimpan & menilai jawaban Anda...');
-      const fin = await finalizeExamRecord(key, rec, ket);
+      const { fin, synced } = await finalizeExamRecord(key, rec, ket);
       showBusy(false);
       _submittingExam = false;
+      if (synced) {
+        ssDel(EXAM_REC_KEY);
+        showToast('Jawaban akhir berhasil tersimpan di server!');
+      } else {
+        showToast('Koneksi terputus! Jawaban masuk antrean kirim ulang otomatis.', 5000);
+      }
       examState = null;
-      showResultScreen(fin, ms);
+      showResultScreen(fin, ms, !synced);
     }
 
-    function showResultScreen(rec, ms) {
+    function showResultScreen(rec, ms, unsynced) {
+      const key = rec.key || resultKey(rec.user, rec.mapel);
+      const isUnsynced = typeof unsynced === 'boolean' ? unsynced : isPendingFinal(key);
       const showN = (ms && ms.tampilNilai) !== 'TIDAK';
       const pred = getPredikatNilai(rec.nilai, ms);
       const tnt = num(rec.nilai, 0) >= num(ms && ms.kkm, 70);
-      $('hSub').textContent = rec.ket || 'Terima kasih, jawaban Anda telah tersimpan di server.';
+
+      if ($('hTitle')) {
+        $('hTitle').textContent = isUnsynced ? 'Ujian Selesai — Menunggu Pengiriman!' : 'Ujian Telah Selesai';
+      }
+      $('hSub').textContent = isUnsynced
+        ? 'Jawaban akhir tersimpan aman di browser ini dan menunggu dikirim ke server Cloud.'
+        : (rec.ket || 'Terima kasih, jawaban Anda telah tersimpan di server.');
+      if ($('hPendingBanner')) $('hPendingBanner').hidden = !isUnsynced;
+
       if (showN) {
         $('hBox').innerHTML = `
           <div class="note">${esc(rec.nama)} (${esc(rec.kelas)}) &bull; ${esc(rec.mapel)}</div>
@@ -3127,16 +3738,34 @@ service cloud.firestore {
         `;
       } else {
         $('hBox').innerHTML = `
-          <div style="font-size:18px;font-weight:700;color:var(--green);margin-bottom:6px">&#10004; Jawaban Berhasil Dikirim</div>
+          <div style="font-size:18px;font-weight:700;color:${isUnsynced ? '#b45309' : 'var(--green)'};margin-bottom:6px">${isUnsynced ? '&#9203; Menunggu Sinkronisasi ke Server' : '&#10004; Jawaban Berhasil Dikirim'}</div>
           <div class="note">${esc(rec.nama)} (${esc(rec.kelas)}) &bull; ${esc(rec.mapel)}<br>Nilai akan diumumkan oleh panitia ujian.</div>
         `;
       }
+      saveLastResultCache(key, rec);
+      if (isUnsynced) startPendingFinalRetry();
       fase = 'hasil';
+      saveSessionState();
       showScreen('pHasil');
     }
 
     // ==================== PANEL ADMIN ====================
     let activeCfgMapel = '';
+
+    function bindConfigDirtyWatchers() {
+      if (cfgDirtyBound) return;
+      const root = $('tab_pengaturan');
+      if (!root) return;
+      cfgDirtyBound = true;
+      const mark = ev => {
+        const t = ev.target;
+        if (!t || t.id === 'cfgMapelSelect' || t.id === 'newMapelInp' || t.type === 'file') return;
+        adminConfigDirty = true;
+        updateCfgSaveStatus('wait', 'Perubahan belum disimpan ke Cloud');
+      };
+      root.addEventListener('input', mark);
+      root.addEventListener('change', mark);
+    }
 
     function bukaLoginAdmin() {
       $('eAdm').textContent = '';
@@ -3145,26 +3774,36 @@ service cloud.firestore {
       setTimeout(() => { if ($('admPassInp')) $('admPassInp').focus(); }, 60);
     }
 
-    function prosesLoginAdmin() {
+    async function prosesLoginAdmin() {
       const inp = $('admPassInp').value.trim();
+      if (window.FB && window.FB.isInitialSynced && !window.FB.isInitialSynced()) {
+        showBusy(true, 'Menyinkronkan pengaturan dari Cloud...');
+        try { await window.FB.waitForInitialSync(6000); } catch (e) {}
+        showBusy(false);
+      }
       const expected = String((DB.config && DB.config.adminPass) || 'admin123');
       if (inp !== expected) {
         $('eAdm').textContent = 'Password admin salah.';
         return;
       }
       $('admLoginModal').hidden = true;
+      adminAuthenticated = true;
       fase = 'admin';
+      saveSessionState();
       showScreen('adminWrap');
       refreshBrandingLogos();
       pindahTabAdmin(currentAdminTab || 'pengaturan');
     }
 
     function keluarAdmin() {
+      adminAuthenticated = false;
+      adminConfigDirty = false;
       keluarKeLogin();
     }
 
     function pindahTabAdmin(tab) {
       currentAdminTab = tab;
+      saveSessionState();
       document.querySelectorAll('.adm-tab').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.tab === tab);
       });
@@ -3180,6 +3819,7 @@ service cloud.firestore {
 
     // ---------- TAB 1: PENGATURAN UJIAN ----------
     function renderAdminPengaturan() {
+      bindConfigDirtyWatchers();
       $('cfgSekolah').value = getSekolahName();
       $('cfgJadwal').value = DB.config.jadwal || '';
       $('cfgAdminPass').value = DB.config.adminPass || 'admin123';
@@ -3199,11 +3839,19 @@ service cloud.firestore {
         $('cfgProjectBadge').textContent = 'Proyek: ' + (window.FB.getDiag().projectId || 'cbtmutahir');
       }
 
+      if (dirtyConfig) {
+        updateCfgSaveStatus('err', 'Belum terkirim ke Cloud (klik Simpan)');
+      } else if (adminConfigDirty) {
+        updateCfgSaveStatus('wait', 'Perubahan belum disimpan ke Cloud');
+      } else if (DB.config.updatedAt) {
+        updateCfgSaveStatus('ok', 'Tersinkron ke Cloud • ' + new Date(DB.config.updatedAt).toLocaleTimeString('id-ID'));
+      }
+
       renderMapelAktifList();
 
       const mapels = getAllMapelList();
       const sel = $('cfgMapelSelect');
-      const prev = sel.value || activeCfgMapel;
+      const prev = activeCfgMapel || sel.value;
       sel.innerHTML = mapels.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
       if (prev && mapels.includes(prev)) sel.value = prev;
       else if (mapels.length) sel.value = mapels[0];
@@ -3217,36 +3865,79 @@ service cloud.firestore {
         const ms = getMapelCfg(m);
         const cnt = (DB.banks[m] || []).length;
         const checked = ms.aktif !== false;
+        const stCls = ms.status === 'TUTUP' ? 'bg-red' : (ms.status === 'OTOMATIS' ? 'bg-yel' : 'bg-green');
         return `
           <label class="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm cursor-pointer" style="border-color:${checked ? 'var(--pri)' : '#d5bccd'};background:${checked ? '#faf0f7' : '#fff'}">
             <input type="checkbox" ${checked ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--pri)" onchange="toggleMapelAktif('${escJs(m)}', this.checked)">
             <span class="font-medium">${esc(m)}</span>
             <span class="badge ${cnt ? 'bg-blue' : 'bg-gray'}">${cnt} soal</span>
+            <span class="badge ${stCls}">${esc(ms.status || 'BUKA')}</span>
           </label>
         `;
       }).join('');
     }
 
+    function autoSaveConfigQuick() {
+      clearTimeout(_quickCfgTimer);
+      _quickCfgTimer = setTimeout(async () => {
+        const ok = await persistConfig(true);
+        if (ok) {
+          adminConfigDirty = false;
+          showToast('Status mapel otomatis tersinkron ke Cloud!');
+        }
+      }, 350);
+    }
+
     function toggleMapelAktif(mapel, checked) {
       getMapelCfg(mapel).aktif = !!checked;
+      DB.config.updatedAt = Date.now();
+      dirtyConfig = true;
+      updateCfgSaveStatus('wait', 'Menyimpan status mapel ke Cloud...');
+      saveDbCache();
       refreshLoginMapelDropdown();
       renderMapelAktifList();
+      autoSaveConfigQuick();
+    }
+
+    async function aktifkanSemuaMapel() {
+      const mapels = getAllMapelList();
+      if (mapels.length === 0) {
+        showToast('Belum ada mata pelajaran untuk diaktifkan.');
+        return;
+      }
+      DB.config.ujianAktif = true;
+      if ($('cfgUjianAktif')) $('cfgUjianAktif').checked = true;
+      mapels.forEach(m => {
+        const ms = getMapelCfg(m);
+        ms.aktif = true;
+        ms.status = 'BUKA';
+      });
+      DB.config.updatedAt = Date.now();
+      showBusy(true, 'Mengaktifkan & membuka semua mapel di Cloud...');
+      const ok = await persistConfig(false);
+      showBusy(false);
+      adminConfigDirty = !ok;
+      refreshLoginMapelDropdown();
+      renderAdminPengaturan();
+      if (ok) showToast(`Semua ${mapels.length} mapel AKTIF & BUKA di seluruh HP dan komputer siswa!`);
     }
 
     async function tambahMapelBaru() {
       const name = $('newMapelInp').value.trim();
       if (!name) { showToast('Ketik nama mata pelajaran terlebih dahulu.'); return; }
       getMapelCfg(name).aktif = true;
+      DB.config.updatedAt = Date.now();
       if (!DB.banks[name]) DB.banks[name] = [];
       $('newMapelInp').value = '';
-      showBusy(true, 'Menambahkan mata pelajaran...');
-      await persistConfig();
-      await persistBank(name);
+      showBusy(true, 'Menambahkan mata pelajaran ke Cloud...');
+      const okCfg = await persistConfig();
+      const okBnk = await persistBank(name);
       showBusy(false);
       activeCfgMapel = name;
+      saveSessionState();
       refreshLoginMapelDropdown();
       renderAdminPengaturan();
-      showToast(`Mata pelajaran "${name}" ditambahkan & diaktifkan!`);
+      if (okCfg && okBnk) showToast(`Mata pelajaran "${name}" ditambahkan & aktif di semua perangkat!`);
     }
 
     function readMapelCfgFormIntoDB(targetMapel) {
@@ -3280,6 +3971,7 @@ service cloud.firestore {
         readMapelCfgFormIntoDB(activeCfgMapel);
       }
       activeCfgMapel = m;
+      saveSessionState();
       if (!m) return;
       const ms = getMapelCfg(m);
       const tokenAwal = getInitialTokenMapel(m);
@@ -3330,13 +4022,17 @@ service cloud.firestore {
       ms.token = awal;
       ms.tokenAwal = awal;
       ms.tokenExp = '';
+      DB.config.updatedAt = Date.now();
       $('msToken').value = awal;
       $('msTokenExp').value = '';
       if ($('msTokenAwalInfo')) $('msTokenAwalInfo').textContent = `Token awal: ${awal}`;
       showBusy(true, 'Mereset token ke token awal...');
       const ok = await persistConfig();
       showBusy(false);
-      if (ok) showToast(`Token ${m} dikembalikan ke token awal: ${awal}`);
+      if (ok) {
+        adminConfigDirty = false;
+        showToast(`Token ${m} dikembalikan ke token awal: ${awal}`);
+      }
     }
 
     async function simpanPengaturan() {
@@ -3356,69 +4052,42 @@ service cloud.firestore {
 
       const m = $('cfgMapelSelect').value || activeCfgMapel;
       if (m) readMapelCfgFormIntoDB(m);
+      DB.config.updatedAt = Date.now();
+      saveDbCache();
 
-      showBusy(true, 'Menyimpan pengaturan ke Cloud...');
-      const ok = await persistConfig();
+      showBusy(true, 'Menyimpan semua pengaturan ke Cloud...');
+      const okCfg = await persistConfig(false);
+      const syncedParts = [];
+      let okExtra = true;
+      if (okCfg) syncedParts.push('Pengaturan & Mapel');
+
+      if (okCfg && dirtyStudents) {
+        const okSw = await persistStudents(false);
+        if (okSw) syncedParts.push(`${DB.students.length} Siswa`);
+        else okExtra = false;
+      }
+      if (okCfg && dirtyBanks.size > 0) {
+        for (const bm of Array.from(dirtyBanks)) {
+          if (!DB.banks[bm]) { dirtyBanks.delete(bm); continue; }
+          const okB = await persistBank(bm, false);
+          if (okB) syncedParts.push(`Soal ${bm}`);
+          else okExtra = false;
+        }
+      }
       showBusy(false);
       refreshBrandingLogos();
       refreshLoginMapelDropdown();
-      if (ok) showToast('Semua pengaturan berhasil disimpan ke Cloud!');
-    }
+      renderMapelAktifList();
+      saveSessionState();
 
-    function exportBackupJSON() {
-      const dataStr = JSON.stringify(DB, null, 2);
-      const blob = new Blob([dataStr], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Backup_CBT_YAUMU_${todayISO()}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('Backup JSON berhasil diunduh.');
-    }
-
-    async function importBackupJSON(input) {
-      const file = input.files && input.files[0];
-      if (!file) return;
-      try {
-        const txt = await file.text();
-        const parsed = JSON.parse(txt);
-        if (!parsed || typeof parsed !== 'object' || !parsed.config) {
-          showMsg('File Tidak Valid', 'Format JSON backup tidak sesuai.');
-          return;
-        }
-        const ok = await askConfirm('Restore Backup JSON', 'Data lokal & Cloud saat ini akan diganti dengan isi file backup. Lanjutkan?');
-        if (!ok) return;
-
-        showBusy(true, 'Memulihkan data backup ke Cloud...');
-        isSyncingBatch = true;
-        DB.config = Object.assign({}, getSeedDB().config, parsed.config);
-        DB.students = Array.isArray(parsed.students) ? parsed.students : [];
-        DB.banks = (parsed.banks && typeof parsed.banks === 'object') ? parsed.banks : {};
-        DB.results = (parsed.results && typeof parsed.results === 'object') ? parsed.results : {};
-
-        await persistConfig();
-        await persistStudents();
-        for (const m of Object.keys(DB.banks)) {
-          await persistBank(m);
-        }
-        for (const rk of Object.keys(DB.results)) {
-          await persistResult(rk, DB.results[rk]);
-        }
-        isSyncingBatch = false;
-        showBusy(false);
-        refreshBrandingLogos();
-        refreshLoginMapelDropdown();
-        renderAdminPengaturan();
-        showToast('Restore backup JSON berhasil!');
-      } catch (e) {
-        isSyncingBatch = false;
-        showBusy(false);
-        showMsg('Gagal Restore JSON', String(e.message || e));
-      } finally {
-        input.value = '';
+      if (okCfg && okExtra) {
+        adminConfigDirty = false;
+        const aktifCnt = getAllMapelList().filter(x => getMapelCfg(x).aktif !== false).length;
+        updateCfgSaveStatus('ok', `Tersinkron ke Cloud • ${new Date().toLocaleTimeString('id-ID')}`);
+        showToast(`Berhasil disimpan ke Cloud (${syncedParts.join(', ')}). ${aktifCnt} mapel aktif otomatis tampil di semua HP & PC!`);
+      } else if (okCfg && !okExtra) {
+        adminConfigDirty = false;
+        showToast('Pengaturan tersimpan ke Cloud, namun sebagian data siswa/soal belum terkirim.');
       }
     }
 
@@ -3439,9 +4108,11 @@ service cloud.firestore {
 
       const kelases = Array.from(new Set(all.map(s => s.kelas).filter(Boolean))).sort();
       const sel = $('fltKelasSiswa');
-      const cur = sel.value;
+      const cur = sel.options.length > 0 ? sel.value : filterKelasSiswa;
       sel.innerHTML = '<option value="">Semua Kelas</option>' + kelases.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
       if (cur && kelases.includes(cur)) sel.value = cur;
+      filterKelasSiswa = sel.value;
+      saveSessionState();
 
       const list = getFilteredStudents();
       const swWaktu = (DB.config && DB.config.sesiWaktu) || {};
@@ -3596,10 +4267,10 @@ service cloud.firestore {
       if (!ok) return;
       DB.students = DB.students.filter(s => String(s.user) !== String(user));
       showBusy(true, 'Menghapus siswa...');
-      await persistStudents();
+      const okSave = await persistStudents();
       showBusy(false);
       renderAdminSiswa();
-      showToast('Siswa berhasil dihapus.');
+      if (okSave) showToast('Siswa berhasil dihapus.');
     }
 
     function cetakKartuPeserta() {
@@ -3670,20 +4341,24 @@ service cloud.firestore {
 
     function getCol(row, ...aliases) {
       const keys = Object.keys(row || {});
+      let exactMatched = false;
       for (const al of aliases) {
         const target = normHeader(al);
         for (const k of keys) {
           if (normHeader(k) === target) {
+            exactMatched = true;
             const val = row[k];
             if (val != null && String(val).trim() !== '') return String(val).trim();
           }
         }
       }
+      if (exactMatched) return '';
       for (const al of aliases) {
         const target = normHeader(al);
+        if (!target || target.length < 3) continue;
         for (const k of keys) {
           const nk = normHeader(k);
-          if (nk && target && nk.includes(target)) {
+          if (nk && nk.includes(target)) {
             const val = row[k];
             if (val != null && String(val).trim() !== '') return String(val).trim();
           }
@@ -3757,10 +4432,20 @@ service cloud.firestore {
           }
         });
 
-        await persistStudents();
+        if (added === 0 && updated === 0) {
+          showBusy(false);
+          showMsg('Siswa Tidak Terbaca', 'Tidak ada baris siswa valid ditemukan. Pastikan kolom "Username" dan "Nama" tersedia di file Excel Anda.');
+          return;
+        }
+
+        const okSave = await persistStudents();
         showBusy(false);
         renderAdminSiswa();
-        showToast(`Import siswa selesai: ${added} baru, ${updated} diperbarui.`);
+        if (okSave) {
+          showToast(`Import siswa selesai: ${added} baru, ${updated} diperbarui.`);
+        } else {
+          showToast(`Import lokal (${added} baru, ${updated} update) — belum tersinkron ke Cloud!`, 4500);
+        }
       } catch (e) {
         showBusy(false);
         showMsg('Gagal Import Siswa', String(e.message || e));
@@ -3773,9 +4458,11 @@ service cloud.firestore {
     function renderAdminSoal() {
       const mapels = getAllMapelList();
       const sel = $('fltMapelSoal');
-      const cur = sel.value;
+      const cur = sel.options.length > 0 ? sel.value : filterMapelSoal;
       sel.innerHTML = '<option value="">Semua Mata Pelajaran</option>' + mapels.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
       if (cur && mapels.includes(cur)) sel.value = cur;
+      filterMapelSoal = sel.value;
+      saveSessionState();
 
       const dl = $('dlMapel');
       if (dl) dl.innerHTML = mapels.map(m => `<option value="${esc(m)}">`).join('');
@@ -3786,33 +4473,41 @@ service cloud.firestore {
 
       const html = targetMapels.map(m => {
         const allQ = (DB.banks[m] || []).map((q, idx) => ({ q, idx }));
+        const dupNos = findDuplicateQuestionNos(DB.banks[m] || []);
         const filtered = allQ.filter(({ q }) => {
           if (!cari) return true;
           return String(q.no).includes(cari) || String(q.tanya || '').toLowerCase().includes(cari) || String(q.tipe || '').toLowerCase().includes(cari);
         });
         const aktifCnt = allQ.filter(({ q }) => q.aktif !== false).length;
         const isCol = !!collapsedGroups[m];
+        const isDirty = dirtyBanks.has(m);
+        const isCloudSynced = !isDirty && !!bankSyncInfo[m];
 
         return `
           <div class="adm-card">
             <div class="flex justify-between items-center flex-wrap gap-2">
-              <button type="button" class="flex items-center gap-2 text-left" style="background:transparent;padding:0" onclick="toggleGroupSoal('${escJs(m)}')">
+              <button type="button" class="flex items-center gap-2 text-left flex-wrap" style="background:transparent;padding:0" onclick="toggleGroupSoal('${escJs(m)}')">
                 <span style="font-size:16px;color:var(--pri)">${isCol ? '&#9654;' : '&#9660;'}</span>
                 <b style="font-size:15.5px;color:var(--hd2)">${esc(m)}</b>
                 <span class="badge bg-blue">${allQ.length} Soal</span>
                 <span class="badge bg-green">${aktifCnt} Aktif</span>
+                <span class="badge ${isDirty ? 'bg-yel' : (isCloudSynced ? 'bg-green' : 'bg-gray')}">${isDirty ? 'Belum di Cloud' : (isCloudSynced ? 'Cloud &#10004;' : 'Lokal')}</span>
+                ${dupNos.size > 0 ? `<span class="badge bg-red">${dupNos.size} No. Ganda</span>` : ''}
               </button>
-              <div class="flex gap-2">
+              <div class="flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-sm ${isDirty ? 'btn-green' : 'btn-outline'}" onclick="uploadMapelKeCloud('${escJs(m)}')" title="Upload &amp; simpan soal ${esc(m)} ke Firebase Cloud">&#9729; Upload Cloud</button>
                 <button type="button" class="btn btn-sm btn-outline" onclick="bukaModalSoal('${escJs(m)}')">+ Tambah Soal</button>
                 <button type="button" class="btn btn-sm btn-red" onclick="hapusBankMapel('${escJs(m)}')">Hapus Mapel</button>
               </div>
             </div>
 
+            ${dupNos.size > 0 ? `<div class="mt-2 p-2 rounded-lg text-xs" style="background:#fef2f2;border:1px solid #fca5a5;color:#991b1b"><b>Peringatan:</b> Ditemukan nomor soal ganda (<b>${Array.from(dupNos).map(esc).join(', ')}</b>). Edit agar tiap nomor unik supaya jawaban siswa tidak saling menimpa.</div>` : ''}
+
             <div ${isCol ? 'hidden' : ''} class="mt-3 tbl-wrap">
               <table class="adm-tbl">
                 <thead>
                   <tr>
-                    <th style="width:52px">No</th>
+                    <th style="width:68px">No</th>
                     <th style="width:86px">Tipe</th>
                     <th>Pertanyaan &amp; Gambar</th>
                     <th style="width:110px">Kunci</th>
@@ -3828,7 +4523,7 @@ service cloud.firestore {
                       const img = gUrl(q.img);
                       return `
                         <tr>
-                          <td><b>${esc(q.no)}</b></td>
+                          <td><b>${esc(q.no)}</b>${dupNos.has(String(q.no)) ? '<div class="badge bg-red mt-1">Ganda</div>' : ''}</td>
                           <td><span class="badge bg-blue">${esc(q.tipe)}</span></td>
                           <td>
                             <div class="text-xs text-gray-500">${q.grup ? 'Stimulus: ' + esc(q.grup) : ''}</div>
@@ -3859,6 +4554,159 @@ service cloud.firestore {
       }).join('');
 
       $('bankSoalGroups').innerHTML = html || `<div class="adm-card text-center text-gray-500">Belum ada bank soal. Klik <b>Upload Excel Soal</b> atau <b>+ Tambah Soal Manual</b>.</div>`;
+      updateSoalCloudStatus();
+    }
+
+    // Upload satu mata pelajaran ke Firebase Cloud
+    async function uploadMapelKeCloud(mapel) {
+      if (!mapel) return;
+      if (!Object.prototype.hasOwnProperty.call(DB.banks || {}, mapel)) {
+        DB.banks[mapel] = [];
+      }
+      const list = DB.banks[mapel] || [];
+      isUploadingBanks = true;
+      showBusy(true, `Mengupload "${mapel}" (${list.length} soal) ke Cloud...`);
+      try {
+        dirtyBanks.add(mapel);
+        saveDirtyBanks();
+        saveDbCache();
+        if (window.FB && window.FB.ensureConnected) {
+          try { await window.FB.ensureConnected(); } catch (e) {}
+        }
+        getMapelCfg(mapel);
+        DB.config.updatedAt = Date.now();
+        const okCfg = await persistConfig(true);
+        const okBank = await persistBank(mapel, false);
+        showBusy(false);
+        refreshLoginMapelDropdown();
+        renderAdminSoal();
+        if (okBank) {
+          const cfgNote = okCfg ? '' : ' (Pengaturan umum belum tersinkron, simpan di tab Pengaturan.)';
+          showToast(`Bank soal "${mapel}" (${list.length} soal) tersimpan permanen di Cloud!${cfgNote}`, 4200);
+        }
+      } catch (e) {
+        showBusy(false);
+        renderAdminSoal();
+        showMsg('Gagal Upload ke Cloud', `Soal "${mapel}" tetap aman di browser ini:\n` + (e.message || e));
+      } finally {
+        isUploadingBanks = false;
+      }
+    }
+
+    // Upload seluruh bank soal lokal ke Firebase Cloud & verifikasi
+    async function uploadSemuaSoalKeCloud() {
+      const mapels = Object.keys(DB.banks || {});
+      if (mapels.length === 0) {
+        showMsg('Belum Ada Bank Soal', 'Tambahkan soal manual atau unggah file Excel soal terlebih dahulu sebelum upload ke Cloud.');
+        return;
+      }
+      const totalSoal = mapels.reduce((sum, m) => sum + ((DB.banks[m] || []).length), 0);
+      isUploadingBanks = true;
+      showBusy(true, `Menghubungkan ke Cloud untuk upload ${mapels.length} mapel (${totalSoal} soal)...`);
+      try {
+        if (window.FB && window.FB.ensureConnected) {
+          try { await window.FB.ensureConnected(); } catch (e) {}
+        }
+        const ready = await waitForFBReady(8000);
+        if (!ready || !window.FB || !window.FB.saveBank) {
+          showBusy(false);
+          updateSoalCloudStatus();
+          showMsg(
+            'Belum Terhubung ke Cloud',
+            'Aplikasi belum terhubung ke Firebase cbtmutahir.\n\nSoal tetap tersimpan aman di browser ini (tidak hilang saat refresh). Pastikan internet aktif dan cek badge status koneksi di pojok kanan atas.'
+          );
+          return;
+        }
+
+        mapels.forEach(m => {
+          getMapelCfg(m);
+          dirtyBanks.add(m);
+        });
+        saveDirtyBanks();
+        saveDbCache();
+        DB.config.updatedAt = Date.now();
+        const okCfg = await persistConfig(true);
+
+        const okList = [];
+        const failList = [];
+        for (let i = 0; i < mapels.length; i++) {
+          const m = mapels[i];
+          const qCnt = (DB.banks[m] || []).length;
+          showBusy(true, `Mengupload ke Cloud (${i + 1}/${mapels.length}): ${m} (${qCnt} soal)...`);
+          try {
+            await window.FB.saveBank(m, DB.banks[m] || []);
+            dirtyBanks.delete(m);
+            saveDirtyBanks();
+            bankSyncInfo[m] = Date.now();
+            lastBanksSyncAt = bankSyncInfo[m];
+            saveBankSyncInfo();
+            okList.push(`${m} (${qCnt} soal)`);
+          } catch (e) {
+            failList.push(`${m}: ${e.message || e}`);
+          }
+        }
+
+        let verifyTxt = '';
+        if (failList.length === 0 && window.FB.pullBanksNow) {
+          showBusy(true, 'Memverifikasi soal di Firebase Cloud...');
+          try {
+            const chk = await window.FB.pullBanksNow();
+            if (chk && chk.ok) {
+              verifyTxt = `\nTerverifikasi di Firestore: ${chk.countMapel} mapel (${chk.countSoal} soal).`;
+            }
+          } catch (e) {}
+        }
+
+        showBusy(false);
+        refreshLoginMapelDropdown();
+        renderAdminSoal();
+
+        if (failList.length === 0) {
+          const cfgWarn = okCfg ? '' : '\n(Catatan: pengaturan umum belum tersinkron, klik "Simpan Semua Pengaturan ke Cloud" di tab Pengaturan Ujian.)';
+          showMsg(
+            'Upload Soal ke Cloud Berhasil',
+            `Semua bank soal telah tersimpan permanen di Firebase (cbtmutahir) dan tidak akan hilang saat refresh:\n\n- ${okList.join('\n- ')}${verifyTxt}${cfgWarn}`
+          );
+        } else {
+          showMsg(
+            'Sebagian Upload Gagal',
+            `Berhasil: ${okList.length} mapel\nGagal: ${failList.length} mapel\n\nDetail:\n- ${failList.join('\n- ')}\n\nSoal yang gagal tetap disimpan aman di browser ini. Silakan klik "Upload ke Cloud" lagi setelah koneksi stabil.`
+          );
+        }
+      } finally {
+        isUploadingBanks = false;
+      }
+    }
+
+    // Muat ulang daftar bank soal terbaru dari Firebase Cloud
+    async function tarikSoalDariCloud() {
+      if (dirtyBanks.size > 0) {
+        const ok = await askConfirm(
+          'Ada Soal Belum Diupload',
+          `Terdapat ${dirtyBanks.size} mapel (${Array.from(dirtyBanks).join(', ')}) yang belum tersimpan di Cloud.\n\nData lokal tersebut akan tetap dipertahankan (tidak ditimpa). Lanjutkan memuat data mapel lain dari Cloud?`
+        );
+        if (!ok) return;
+      }
+      showBusy(true, 'Mengambil bank soal terbaru dari Cloud...');
+      try {
+        if (window.FB && window.FB.ensureConnected) {
+          try { await window.FB.ensureConnected(); } catch (e) {}
+        }
+        const ready = await waitForFBReady(8000);
+        if (!ready || !window.FB || !window.FB.pullBanksNow) {
+          showBusy(false);
+          showMsg('Belum Terhubung ke Cloud', 'Tidak bisa memuat soal dari Cloud karena Firebase belum terhubung.');
+          return;
+        }
+        const res = await window.FB.pullBanksNow();
+        showBusy(false);
+        refreshLoginMapelDropdown();
+        renderAdminSoal();
+        showToast(`Bank soal dimuat dari Cloud: ${res.countMapel} mapel (${res.countSoal} soal).`);
+      } catch (e) {
+        showBusy(false);
+        showMsg('Gagal Muat dari Cloud', String(e.message || e));
+      }
     }
 
     function toggleGroupSoal(m) {
@@ -3869,15 +4717,16 @@ service cloud.firestore {
     async function toggleSoalAktif(mapel, idx, checked) {
       if (!DB.banks[mapel] || !DB.banks[mapel][idx]) return;
       DB.banks[mapel][idx].aktif = !!checked;
-      await persistBank(mapel);
+      const okSave = await persistBank(mapel);
       renderAdminSoal();
+      if (okSave) showToast(`Soal No. ${DB.banks[mapel][idx].no} (${mapel}) ${checked ? 'diaktifkan' : 'dinonaktifkan'}.`);
     }
 
     async function ubahTglAktifSoal(mapel, idx, val) {
       if (!DB.banks[mapel] || !DB.banks[mapel][idx]) return;
       DB.banks[mapel][idx].tglAktif = val || '';
-      await persistBank(mapel);
-      showToast('Tanggal aktif soal diperbarui.');
+      const okSave = await persistBank(mapel);
+      if (okSave) showToast('Tanggal aktif soal diperbarui.');
     }
 
     function updateFormTipeSoal() {
@@ -3955,10 +4804,25 @@ service cloud.firestore {
         showMsg('Data Kurang', 'Mata pelajaran dan pertanyaan wajib diisi.');
         return;
       }
+      const noVal = Math.max(1, num($('sqNo').value, 1));
+      const oldMapel = $('sqOldMapel').value;
+      const idx = parseInt($('sqIdx').value, 10);
+      const existingList = DB.banks[mapel] || [];
+      const dupIdx = existingList.findIndex((item, i) => String(item.no) === String(noVal) && !(oldMapel === mapel && i === idx));
+      if (dupIdx >= 0) {
+        const used = new Set(existingList.map(x => num(x.no, 0)));
+        let nextNo = 1;
+        while (used.has(nextNo)) nextNo++;
+        showMsg('Nomor Soal Ganda', `Nomor soal ${noVal} sudah digunakan pada mata pelajaran "${mapel}".\n\nGunakan nomor lain (misalnya nomor ${nextNo}) agar jawaban siswa tidak saling menimpa.`);
+        return;
+      }
+
       const tipe = $('sqTipe').value;
-      const opsi = ['sqOptA','sqOptB','sqOptC','sqOptD','sqOptE'].map(id => $(id).value.trim()).filter(Boolean);
+      const opsi = trimTrailingEmpty(['sqOptA','sqOptB','sqOptC','sqOptD','sqOptE'].map(id => $(id).value.trim()));
+      const existingQ = (oldMapel && idx >= 0 && DB.banks[oldMapel] && DB.banks[oldMapel][idx]) ? DB.banks[oldMapel][idx] : null;
       const qObj = {
-        no: Math.max(1, num($('sqNo').value, 1)),
+        uid: (existingQ && existingQ.uid) || generateQuestionUid(),
+        no: noVal,
         aktif: $('sqAktif').checked,
         tglAktif: $('sqTglAktif').value.trim(),
         tipe,
@@ -3974,33 +4838,32 @@ service cloud.firestore {
         sub: $('sqSub').value.trim()
       };
 
-      const oldMapel = $('sqOldMapel').value;
-      const idx = parseInt($('sqIdx').value, 10);
-      const isNewMapel = !DB.config.mapelSettings[mapel];
+      const isNewMapel = !(DB.config && DB.config.mapelSettings && DB.config.mapelSettings[mapel]);
       getMapelCfg(mapel);
       if (!DB.banks[mapel]) DB.banks[mapel] = [];
 
-      if (oldMapel && idx >= 0) {
+      showBusy(true, 'Menyimpan soal ke Cloud...');
+      let okOld = true, okCfg = true;
+      if (oldMapel && idx >= 0 && DB.banks[oldMapel]) {
         if (oldMapel === mapel) {
           DB.banks[mapel][idx] = qObj;
         } else {
           DB.banks[oldMapel].splice(idx, 1);
           DB.banks[mapel].push(qObj);
-          await persistBank(oldMapel);
+          okOld = await persistBank(oldMapel);
         }
       } else {
         DB.banks[mapel].push(qObj);
       }
 
       DB.banks[mapel].sort((a, b) => num(a.no, 0) - num(b.no, 0));
-      showBusy(true, 'Menyimpan soal ke Cloud...');
-      if (isNewMapel) await persistConfig();
-      await persistBank(mapel);
+      if (isNewMapel) okCfg = await persistConfig();
+      const okBank = await persistBank(mapel);
       showBusy(false);
       $('soalModal').hidden = true;
       refreshLoginMapelDropdown();
       renderAdminSoal();
-      showToast('Soal berhasil disimpan!');
+      if (okOld && okCfg && okBank) showToast('Soal berhasil disimpan!');
     }
 
     async function hapusSoal(mapel, idx) {
@@ -4008,26 +4871,43 @@ service cloud.firestore {
       if (!ok) return;
       DB.banks[mapel].splice(idx, 1);
       showBusy(true, 'Menghapus soal...');
-      await persistBank(mapel);
+      const okSave = await persistBank(mapel);
       showBusy(false);
       renderAdminSoal();
-      showToast('Soal dihapus.');
+      if (okSave) showToast('Soal dihapus.');
     }
 
     async function hapusBankMapel(mapel) {
       const ok = await askConfirm('Hapus Bank Soal Mapel', `Hapus seluruh soal pada mata pelajaran "${mapel}"?`);
       if (!ok) return;
+      showBusy(true, 'Menghapus bank soal dari Cloud...');
+      const ready = await waitForFBReady(7000);
+      if (!ready || !window.FB || !window.FB.deleteBank) {
+        showBusy(false);
+        showMsg('Belum Terhubung ke Cloud', `Bank soal "${mapel}" tidak dihapus karena aplikasi belum terhubung ke Firebase cbtmutahir.`);
+        return;
+      }
+      try {
+        await window.FB.deleteBank(mapel);
+      } catch (e) {
+        showBusy(false);
+        showMsg('Gagal Hapus Bank Soal', `Gagal menghapus bank soal "${mapel}" dari Firebase:\n` + (e.message || e));
+        return;
+      }
       delete DB.banks[mapel];
+      dirtyBanks.delete(mapel);
+      saveDirtyBanks();
+      delete bankSyncInfo[mapel];
+      saveBankSyncInfo();
       if (DB.config.mapelSettings && DB.config.mapelSettings[mapel]) {
         delete DB.config.mapelSettings[mapel];
       }
-      showBusy(true, 'Menghapus bank soal...');
-      if (window.FB && window.FB.deleteBank) await window.FB.deleteBank(mapel);
-      await persistConfig();
+      DB.config.updatedAt = Date.now();
+      const okCfg = await persistConfig(false);
       showBusy(false);
       refreshLoginMapelDropdown();
       renderAdminSoal();
-      showToast(`Bank soal ${mapel} dihapus.`);
+      if (okCfg) showToast(`Bank soal ${mapel} dihapus.`);
     }
 
     function downloadTemplateSoal() {
@@ -4143,7 +5023,6 @@ service cloud.firestore {
         const buf = await file.arrayBuffer();
         const wb = XLSX.read(buf, { type: 'array' });
 
-        // 1. Baca sheet Stimulus jika ada (format multi-sheet: "Stimulus <Mapel>")
         const stimMap = {};
         wb.SheetNames.forEach(sn => {
           const m = sn.match(/^stimulus[\s_-]+(.+)$/i);
@@ -4177,7 +5056,7 @@ service cloud.firestore {
           const mSheet = sn.match(/^soal[\s_-]+(.+)$/i);
           const defaultMapel = mSheet ? mSheet[1].trim() : (/^(sheet1|soal|banksoal|data)$/i.test(sn.trim()) ? fileBaseMapel : sn.trim());
 
-          rows.forEach((r, rIdx) => {
+          rows.forEach(r => {
             const tanya = getCol(r, 'Pertanyaan', 'TeksSoal', 'ButirSoal', 'Soal', 'Question');
             if (!tanya) return;
 
@@ -4201,13 +5080,13 @@ service cloud.firestore {
             }
 
             const img = getCol(r, 'GambarSoal', 'Gambar', 'Img', 'Image', 'URLGambar');
-            const opsi = [
+            const opsi = trimTrailingEmpty([
               getCol(r, 'OpsiA', 'PilihanA', 'Pernyataan1', 'A'),
               getCol(r, 'OpsiB', 'PilihanB', 'Pernyataan2', 'B'),
               getCol(r, 'OpsiC', 'PilihanC', 'Pernyataan3', 'C'),
               getCol(r, 'OpsiD', 'PilihanD', 'Pernyataan4', 'D'),
               getCol(r, 'OpsiE', 'PilihanE', 'Pernyataan5', 'E')
-            ].filter(Boolean);
+            ]);
 
             const label = getCol(r, 'LabelKategori', 'Label', 'KolomKategori') || (tipe === 'KATEGORI' ? 'Benar|Salah' : '');
             const kunci = getCol(r, 'Kunci', 'KunciJawaban', 'Jawaban', 'Answer');
@@ -4215,6 +5094,7 @@ service cloud.firestore {
             const sub = getCol(r, 'SubElemen', 'SubMateri', 'Indikator');
 
             parsedByMapel[mapel].push({
+              uid: generateQuestionUid(),
               no, aktif, tglAktif, tipe, grup, stim, stimImg, tanya, img,
               opsi: tipe === 'ESAI' ? [] : opsi,
               label, kunci, elemen, sub
@@ -4234,18 +5114,42 @@ service cloud.firestore {
         }
 
         let totalImported = 0;
+        const dupNotes = [];
         for (const m of uploadedMapels) {
-          const list = parsedByMapel[m].sort((a, b) => num(a.no, 0) - num(b.no, 0));
+          const usedNos = new Set();
+          let renumbered = 0;
+          const list = parsedByMapel[m].map(q => {
+            let n = Math.max(1, num(q.no, 1));
+            if (usedNos.has(n)) {
+              while (usedNos.has(n)) n++;
+              renumbered++;
+            }
+            usedNos.add(n);
+            return Object.assign({}, q, { no: n });
+          }).sort((a, b) => num(a.no, 0) - num(b.no, 0));
+          if (renumbered > 0) dupNotes.push(`${m}: ${renumbered} nomor ganda dinomori ulang`);
           DB.banks[m] = list;
+          dirtyBanks.add(m);
           const ms = getMapelCfg(m);
           ms.aktif = true;
           collapsedGroups[m] = false;
           totalImported += list.length;
         }
+        DB.config.updatedAt = Date.now();
+        saveDirtyBanks();
+        saveDbCache();
 
-        await persistConfig();
-        for (const m of uploadedMapels) {
-          await persistBank(m);
+        isUploadingBanks = true;
+        let okCfg = false;
+        const failedBanks = [];
+        try {
+          okCfg = await persistConfig(false);
+          for (const m of uploadedMapels) {
+            const okB = await persistBank(m, false);
+            if (!okB) failedBanks.push(m);
+          }
+        } finally {
+          isUploadingBanks = false;
         }
 
         isSyncingBatch = false;
@@ -4255,7 +5159,12 @@ service cloud.firestore {
         renderAdminSoal();
         $('fltMapelSoal').value = uploadedMapels[0];
         renderAdminSoal();
-        showToast(`Berhasil impor ${totalImported} soal ke mapel: ${uploadedMapels.join(', ')}`);
+        if (okCfg && failedBanks.length === 0) {
+          const extra = dupNotes.length ? ` (${dupNotes.join('; ')})` : '';
+          showToast(`Berhasil impor & simpan ke Cloud: ${totalImported} soal (${uploadedMapels.join(', ')})${extra}`, dupNotes.length ? 5500 : 3200);
+        } else {
+          showToast(`Impor tersimpan lokal (${totalImported} soal). Klik "Upload ke Cloud" untuk mengirim: ${failedBanks.join(', ') || 'pengaturan mapel'}.`, 6000);
+        }
       } catch (e) {
         isSyncingBatch = false;
         showBusy(false);
@@ -4286,14 +5195,19 @@ service cloud.firestore {
       const kelases = Array.from(new Set([...(DB.students || []).map(s => s.kelas), ...all.map(r => r.kelas)].filter(Boolean))).sort();
 
       const selM = $('fltHasilMapel');
-      const curM = selM.value;
+      const curM = selM.options.length > 0 ? selM.value : filterHasilMapel;
       selM.innerHTML = '<option value="">Semua Mapel</option>' + mapels.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
       if (curM && mapels.includes(curM)) selM.value = curM;
+      filterHasilMapel = selM.value;
 
       const selK = $('fltHasilKelas');
-      const curK = selK.value;
+      const curK = selK.options.length > 0 ? selK.value : filterHasilKelas;
       selK.innerHTML = '<option value="">Semua Kelas</option>' + kelases.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
       if (curK && kelases.includes(curK)) selK.value = curK;
+      filterHasilKelas = selK.value;
+
+      if ($('fltHasilStatus')) filterHasilStatus = $('fltHasilStatus').value;
+      saveSessionState();
 
       const list = getFilteredResults();
       const selesai = list.filter(r => r.status === 'Selesai');
@@ -4354,33 +5268,45 @@ service cloud.firestore {
       const keys = Object.keys(DB.results || {});
       if (keys.length === 0) { showToast('Belum ada hasil untuk dihitung ulang.'); return; }
       showBusy(true, 'Menghitung ulang nilai & memfinalisasi sesi waktu habis...');
-      let updated = 0, autoFin = 0;
+      let updated = 0, autoFin = 0, failed = 0;
       const now = Date.now();
-      for (const k of keys) {
-        const r = DB.results[k];
-        if (!r) continue;
-        const ms = getMapelCfg(r.mapel);
-        if (r.status === 'Mengerjakan') {
-          const durMs = num(ms.durasi, 90) * 60000;
-          if (r.startTime && (now - r.startTime >= durMs)) {
-            r.status = 'Selesai';
-            r.endTime = r.startTime + durMs;
-            r.ket = 'Otomatis diselesaikan oleh Admin (waktu habis)';
-            autoFin++;
-          } else {
-            continue;
+      try {
+        for (const k of keys) {
+          const r = DB.results[k];
+          if (!r) continue;
+          const ms = getMapelCfg(r.mapel);
+          if (r.status === 'Mengerjakan') {
+            const durMs = num(ms.durasi, 90) * 60000;
+            if (r.startTime && (now - r.startTime >= durMs)) {
+              r.status = 'Selesai';
+              r.endTime = r.startTime + durMs;
+              r.ket = 'Otomatis diselesaikan oleh Admin (waktu habis)';
+              autoFin++;
+            } else {
+              continue;
+            }
+          }
+          const sc = hitungNilaiRecord(r);
+          r.poin = sc.poin;
+          r.poinMax = sc.poinMax;
+          r.nilai = sc.nilai;
+          r.updatedAt = now;
+          try {
+            await persistResult(k, r);
+            updated++;
+          } catch (e) {
+            failed++;
           }
         }
-        const sc = hitungNilaiRecord(r);
-        r.poin = sc.poin;
-        r.poinMax = sc.poinMax;
-        r.nilai = sc.nilai;
-        await persistResult(k, r);
-        updated++;
+      } finally {
+        showBusy(false);
       }
-      showBusy(false);
       renderAdminHasil();
-      showToast(`Hitung ulang selesai: ${updated} nilai diperbarui (${autoFin} sesi waktu habis difinalisasi).`);
+      if (failed > 0) {
+        showMsg('Sebagian Gagal Tersinkron', `Diperbarui ke Cloud: ${updated} (${autoFin} sesi waktu habis difinalisasi).\nGagal kirim ke Cloud: ${failed}. Periksa koneksi Firebase Anda.`);
+      } else {
+        showToast(`Hitung ulang selesai: ${updated} nilai diperbarui (${autoFin} sesi waktu habis difinalisasi).`);
+      }
     }
 
     function bukaKoreksiEsai(key) {
@@ -4389,7 +5315,7 @@ service cloud.firestore {
       activeKoreksiKey = key;
       const ms = getMapelCfg(r.mapel);
       const pEsai = num(ms.pEsai, 5);
-      const esais = (DB.banks[r.mapel] || []).filter(q => q.tipe === 'ESAI');
+      const esais = getQuestionsForRecord(r).filter(q => String(q.tipe || '').toUpperCase() === 'ESAI');
       $('esaiModalTitle').textContent = `Koreksi Esai — ${r.nama} (${r.mapel})`;
       if (esais.length === 0) {
         $('esaiModalBody').innerHTML = `<div class="note">Tidak ada soal bertipe ESAI pada mata pelajaran ${esc(r.mapel)}.</div>`;
@@ -4427,12 +5353,20 @@ service cloud.firestore {
       r.poin = sc.poin;
       r.poinMax = sc.poinMax;
       r.nilai = sc.nilai;
+      r.updatedAt = Date.now();
+      saveDbCache();
       showBusy(true, 'Menyimpan skor esai...');
-      await persistResult(activeKoreksiKey, r);
-      showBusy(false);
-      $('esaiModal').hidden = true;
-      renderAdminHasil();
-      showToast('Skor esai disimpan & nilai diperbarui!');
+      try {
+        await persistResult(activeKoreksiKey, r);
+        showBusy(false);
+        $('esaiModal').hidden = true;
+        renderAdminHasil();
+        showToast('Skor esai disimpan & nilai diperbarui!');
+      } catch (e) {
+        showBusy(false);
+        renderAdminHasil();
+        showMsg('Gagal Simpan ke Cloud', 'Skor esai tersimpan lokal sementara, tetapi gagal dikirim ke Firebase:\n' + (e.message || e));
+      }
     }
 
     async function hapusHasilSiswa(key) {
@@ -4440,9 +5374,23 @@ service cloud.firestore {
       if (!r) return;
       const ok = await askConfirm('Reset Sesi Siswa', `Hapus hasil & jawaban "${r.nama}" pada mapel "${r.mapel}" agar siswa bisa mengulang dari awal?`);
       if (!ok) return;
+      showBusy(true, 'Mereset sesi siswa di Cloud...');
+      const ready = await waitForFBReady(7000);
+      if (!ready || !window.FB || !window.FB.deleteResult) {
+        showBusy(false);
+        showMsg('Belum Terhubung ke Cloud', 'Gagal mereset sesi siswa karena aplikasi belum terhubung ke Firebase cbtmutahir.');
+        return;
+      }
+      try {
+        await window.FB.deleteResult(key);
+      } catch (e) {
+        showBusy(false);
+        showMsg('Gagal Reset Sesi', 'Gagal menghapus sesi siswa di Firebase:\n' + (e.message || e));
+        return;
+      }
       delete DB.results[key];
-      showBusy(true, 'Mereset sesi siswa...');
-      if (window.FB && window.FB.deleteResult) await window.FB.deleteResult(key);
+      removePendingFinal(key);
+      saveDbCache();
       showBusy(false);
       renderAdminHasil();
       showToast('Sesi siswa berhasil direset.');
@@ -4454,7 +5402,7 @@ service cloud.firestore {
       const ms = getMapelCfg(r.mapel);
       const pred = getPredikatNilai(r.nilai, ms);
       const tnt = num(r.nilai, 0) >= num(ms.kkm, 70);
-      const qs = (DB.banks[r.mapel] || []).filter(q => q.aktif !== false);
+      const qs = getQuestionsForRecord(r);
       const sek = getSekolahName();
 
       const rows = qs.map(q => {
@@ -4471,77 +5419,186 @@ service cloud.firestore {
       }).join('');
 
       $('printArea').innerHTML = `
-        <div style="padding:18px;font-family:Poppins,Arial,sans-serif;color:#251722">
-          <div style="display:flex;align-items:center;gap:14px;border-bottom:3px solid #962f74;padding-bottom:10px;margin-bottom:14px">
-            <div>${renderLogoHtml(56, 'repLogo')}</div>
+        <div style="font-family:Poppins,Arial,sans-serif;color:#251722;padding:20px">
+          <div style="display:flex;align-items:center;gap:14px;border-bottom:3px solid #962f74;padding-bottom:12px;margin-bottom:14px">
+            <div>${renderLogoHtml(60, 'lap_' + sanitizeId(key))}</div>
             <div>
-              <div style="font-size:18px;font-weight:800;color:#681b4f">${esc(sek)}</div>
-              <div style="font-size:12.5px;color:#5f4c5b">LAPORAN HASIL UJIAN BERBASIS KOMPUTER (CBT) &bull; SMP / SMK</div>
+              <h2 style="margin:0;color:#681b4f;font-size:18px">LAPORAN HASIL UJIAN PESERTA (CBT)</h2>
+              <div style="font-size:13px;font-weight:600">${esc(sek)} &bull; SMP / SMK</div>
+              <div style="font-size:11.5px;color:#655160">${esc(ms.namaTes || r.mapel)}</div>
             </div>
           </div>
-          <table style="width:100%;font-size:12.5px;margin-bottom:14px">
-            <tr><td style="width:140px">Nama Peserta</td><td>: <b>${esc(r.nama)}</b></td><td style="width:140px">Mata Pelajaran</td><td>: <b>${esc(r.mapel)}</b></td></tr>
-            <tr><td>Username / NIS</td><td>: ${esc(r.user)}</td><td>Nilai Akhir</td><td>: <b style="font-size:16px;color:#962f74">${num(r.nilai, 0).toFixed(2)}</b> (${pred.label})</td></tr>
-            <tr><td>Kelas</td><td>: ${esc(r.kelas)}</td><td>Ketuntasan</td><td>: <b>${tnt ? 'TUNTAS' : 'BELUM TUNTAS'}</b> (KKM ${num(ms.kkm, 70)})</td></tr>
-            <tr><td>Waktu Selesai</td><td>: ${esc(fmtDateTime(r.endTime))}</td><td>Pelanggaran</td><td>: ${num(r.pel, 0)}x</td></tr>
+          <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:14px">
+            <tr>
+              <td style="padding:3px 6px;width:140px;color:#655160">Username / NIS</td><td style="padding:3px 6px"><b>: ${esc(r.user)}</b></td>
+              <td style="padding:3px 6px;width:140px;color:#655160">Mata Pelajaran</td><td style="padding:3px 6px"><b>: ${esc(r.mapel)}</b></td>
+            </tr>
+            <tr>
+              <td style="padding:3px 6px;color:#655160">Nama Peserta</td><td style="padding:3px 6px"><b>: ${esc(r.nama)}</b></td>
+              <td style="padding:3px 6px;color:#655160">Status / Waktu</td><td style="padding:3px 6px">: ${esc(r.status)} (${esc(fmtDateTime(r.endTime || r.startTime))})</td>
+            </tr>
+            <tr>
+              <td style="padding:3px 6px;color:#655160">Kelas</td><td style="padding:3px 6px">: ${esc(r.kelas)}</td>
+              <td style="padding:3px 6px;color:#655160">Pelanggaran</td><td style="padding:3px 6px">: ${num(r.pel, 0)}x</td>
+            </tr>
           </table>
+          <div style="display:flex;gap:12px;margin-bottom:14px">
+            <div style="flex:1;background:#faf0f7;border:1px solid #d5bccd;border-radius:8px;padding:10px;text-align:center">
+              <div style="font-size:11px;color:#655160">Poin Diperoleh</div>
+              <div style="font-size:18px;font-weight:700;color:#681b4f">${num(r.poin, 0)} / ${num(r.poinMax, 0)}</div>
+            </div>
+            <div style="flex:1;background:#faf0f7;border:1px solid #d5bccd;border-radius:8px;padding:10px;text-align:center">
+              <div style="font-size:11px;color:#655160">Nilai Akhir</div>
+              <div style="font-size:22px;font-weight:800;color:#962f74">${num(r.nilai, 0).toFixed(2)}</div>
+            </div>
+            <div style="flex:1;background:#faf0f7;border:1px solid #d5bccd;border-radius:8px;padding:10px;text-align:center">
+              <div style="font-size:11px;color:#655160">Predikat &amp; KKM (${num(ms.kkm, 70)})</div>
+              <div style="font-size:15px;font-weight:700;color:${tnt ? '#15803d' : '#b91c1c'}">${pred.label} (${tnt ? 'Tuntas' : 'Remidi'})</div>
+            </div>
+          </div>
           <table style="width:100%;border-collapse:collapse;font-size:11.5px">
             <thead>
               <tr style="background:#872867;color:#fff">
-                <th style="border:1px solid #872867;padding:6px">No</th>
-                <th style="border:1px solid #872867;padding:6px">Tipe</th>
+                <th style="border:1px solid #872867;padding:6px;width:44px">No</th>
+                <th style="border:1px solid #872867;padding:6px;width:85px">Tipe</th>
                 <th style="border:1px solid #872867;padding:6px">Elemen</th>
                 <th style="border:1px solid #872867;padding:6px">Jawaban Siswa</th>
-                <th style="border:1px solid #872867;padding:6px">Kunci</th>
+                <th style="border:1px solid #872867;padding:6px">Kunci / Pedoman</th>
               </tr>
             </thead>
-            <tbody>${rows}</tbody>
+            <tbody>${rows || '<tr><td colspan="5" style="border:1px solid #d5bccd;padding:8px;text-align:center">Tidak ada data soal.</td></tr>'}</tbody>
           </table>
-          ${Array.isArray(r.pelLog) && r.pelLog.length ? `<div style="margin-top:12px;font-size:11px;color:#991b1b"><b>Catatan Pelanggaran:</b> ${esc(r.pelLog.join(' | '))}</div>` : ''}
+          <div style="display:flex;justify-content:flex-end;margin-top:26px">
+            <div style="text-align:center;min-width:180px;font-size:12px">
+              <div>Panitia Ujian,</div>
+              <div style="margin-top:42px;border-top:1px solid #5f4c5b;padding-top:4px;font-weight:700">${esc(sek)}</div>
+            </div>
+          </div>
         </div>
       `;
       setTimeout(() => window.print(), 200);
     }
 
     function bukaAnalisisSekolah() {
-      const m = $('fltHasilMapel').value || getAllMapelList()[0] || '';
-      const selesai = Object.values(DB.results || {}).filter(r => r.status === 'Selesai' && (!m || r.mapel === m));
-      const qs = m ? (DB.banks[m] || []).filter(q => q.aktif !== false) : [];
+      const allRes = getFilteredResults().filter(r => r.status === 'Selesai');
+      const selectedMapel = ($('fltHasilMapel') && $('fltHasilMapel').value) || '';
+      const targetMapels = selectedMapel
+        ? [selectedMapel]
+        : Array.from(new Set(allRes.map(r => r.mapel).filter(Boolean)));
 
-      let body = `<div class="note mb-3">Menampilkan analisis untuk mapel: <b>${esc(m || 'Semua')}</b> (${selesai.length} peserta selesai).</div>`;
-      if (qs.length === 0 || selesai.length === 0) {
-        body += `<div class="note">Pilih mata pelajaran pada filter Hasil dan pastikan sudah ada siswa yang selesai mengerjakan.</div>`;
-      } else {
-        const rows = qs.map(q => {
-          const k = String(q.no);
-          let benar = 0;
-          selesai.forEach(r => {
-            const ans = (r.jawaban || {})[k];
-            if (q.tipe === 'PG' && String(ans || '').toUpperCase() === String(q.kunci || '').trim().toUpperCase()) benar++;
-            else if (q.tipe === 'MCMA') {
-              const ka = String(q.kunci || '').toUpperCase().split(/[,;|\s]+/).filter(Boolean).sort();
-              const aa = Array.isArray(ans) ? ans.map(x => String(x).toUpperCase()).sort() : [];
-              if (ka.length && ka.length === aa.length && ka.every((v, i) => v === aa[i])) benar++;
-            } else if (q.tipe === 'ESAI') {
-              const ms = getMapelCfg(m);
-              if (num((r.esaiSkor || {})[k], 0) >= num(ms.pEsai, 5) * 0.7) benar++;
+      if (targetMapels.length === 0 || allRes.length === 0) {
+        $('analisisBody').innerHTML = `<div class="note">Belum ada hasil berstatus <b>Selesai</b> sesuai filter untuk dianalisis.</div>`;
+        $('analisisModal').hidden = false;
+        return;
+      }
+
+      const rekapRows = targetMapels.map(m => {
+        const rs = allRes.filter(r => r.mapel === m);
+        const ms = getMapelCfg(m);
+        const avg = rs.length ? rs.reduce((a, r) => a + num(r.nilai, 0), 0) / rs.length : 0;
+        const maxN = rs.length ? Math.max(...rs.map(r => num(r.nilai, 0))) : 0;
+        const minN = rs.length ? Math.min(...rs.map(r => num(r.nilai, 0))) : 0;
+        const tuntas = rs.filter(r => num(r.nilai, 0) >= num(ms.kkm, 70)).length;
+        return `<tr>
+          <td><b>${esc(m)}</b></td>
+          <td>${rs.length}</td>
+          <td>${avg.toFixed(2)}</td>
+          <td>${maxN.toFixed(2)}</td>
+          <td>${minN.toFixed(2)}</td>
+          <td>${tuntas} (${rs.length ? Math.round(tuntas * 100 / rs.length) : 0}%)</td>
+        </tr>`;
+      }).join('');
+
+      const itemSections = targetMapels.map(m => {
+        const rs = allRes.filter(r => r.mapel === m);
+        const ms = getMapelCfg(m);
+        const qs = (DB.banks[m] || []).filter(q => {
+          if (q.aktif === false) return false;
+          if (!q.tglAktif) return true;
+          return rs.some(r => q.tglAktif <= dateISOFromMs(r.startTime));
+        }).sort((a, b) => num(a.no, 0) - num(b.no, 0));
+        const qRows = qs.map(q => {
+          const qk = String(q.no);
+          const tipe = String(q.tipe || 'PG').toUpperCase();
+          const eligibleRs = rs.filter(r => !q.tglAktif || q.tglAktif <= dateISOFromMs(r.startTime));
+          let ratioSum = 0;
+          let answered = 0;
+          eligibleRs.forEach(r => {
+            const ans = (r.jawaban || {})[qk];
+            if (tipe === 'PG') {
+              if (ans != null && String(ans).trim() !== '') answered++;
+              const k = String(q.kunci || '').trim().toUpperCase();
+              if (k && String(ans || '').trim().toUpperCase() === k) ratioSum += 1;
+            } else if (tipe === 'MCMA') {
+              if (Array.isArray(ans) && ans.length > 0) answered++;
+              const kArr = Array.from(new Set(String(q.kunci || '').toUpperCase().split(/[,;|\s]+/).filter(Boolean))).sort();
+              const aArr = Array.isArray(ans)
+                ? Array.from(new Set(ans.map(x => String(x).toUpperCase().trim()).filter(Boolean))).sort()
+                : [];
+              if (kArr.length && kArr.length === aArr.length && kArr.every((v, i) => v === aArr[i])) ratioSum += 1;
+            } else if (tipe === 'KATEGORI') {
+              if (ans && typeof ans === 'object' && Object.keys(ans).length > 0) answered++;
+              const kArr = String(q.kunci || '').split(/[,;|]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+              const total = Math.max(kArr.length, (q.opsi || []).length);
+              if (total > 0 && ans && typeof ans === 'object') {
+                let b = 0;
+                kArr.forEach((kv, i) => {
+                  const av = String(ans[i] != null ? ans[i] : (ans[String(i)] != null ? ans[String(i)] : '')).trim().toLowerCase();
+                  if (av && av === kv) b++;
+                });
+                ratioSum += b / total;
+              }
+            } else if (tipe === 'ESAI') {
+              if (typeof ans === 'string' && ans.trim() !== '') answered++;
+              const w = num(ms.pEsai, 5);
+              const sk = (r.esaiSkor && r.esaiSkor[qk] != null) ? Math.max(0, Math.min(w, num(r.esaiSkor[qk], 0))) : 0;
+              if (w > 0) ratioSum += sk / w;
             }
           });
-          const pct = Math.round((benar / selesai.length) * 100);
-          const tk = pct >= 70 ? 'Mudah' : (pct >= 30 ? 'Sedang' : 'Sukar');
-          return `<tr><td><b>${esc(q.no)}</b></td><td>${esc(q.tipe)}</td><td>${esc(q.elemen || '-')}</td><td>${benar}/${selesai.length}</td><td><b>${pct}%</b></td><td><span class="badge ${pct >= 70 ? 'bg-green' : (pct >= 30 ? 'bg-yel' : 'bg-red')}">${tk}</span></td></tr>`;
+          const p = eligibleRs.length ? ratioSum / eligibleRs.length : 0;
+          const pct = Math.round(p * 100);
+          const diff = p >= 0.7 ? { lbl: 'Mudah', cls: 'bg-green' }
+            : (p >= 0.35 ? { lbl: 'Sedang', cls: 'bg-yel' } : { lbl: 'Sukar', cls: 'bg-red' });
+          return `<tr>
+            <td><b>${esc(q.no)}</b></td>
+            <td><span class="badge bg-blue">${esc(tipe)}</span></td>
+            <td>${esc(q.elemen || '-')}${q.sub ? ' / ' + esc(q.sub) : ''}</td>
+            <td>${answered} / ${eligibleRs.length}</td>
+            <td><b>${pct}%</b></td>
+            <td><span class="badge ${diff.cls}">${diff.lbl}</span></td>
+          </tr>`;
         }).join('');
 
-        body += `<div class="tbl-wrap"><table class="adm-tbl"><thead><tr><th>No</th><th>Tipe</th><th>Elemen</th><th>Benar</th><th>% Benar</th><th>Tingkat Kesukaran</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-      }
-      $('analisisBody').innerHTML = body;
+        return `
+          <div class="mt-4">
+            <h4 style="margin:0 0 8px;color:var(--hd2);font-size:14.5px">Analisis Butir Soal — ${esc(m)} (${rs.length} peserta selesai)</h4>
+            <div class="tbl-wrap">
+              <table class="adm-tbl" style="min-width:540px">
+                <thead><tr><th>No</th><th>Tipe</th><th>Elemen / Sub</th><th>Menjawab</th><th>Daya Serap / Benar</th><th>Kategori</th></tr></thead>
+                <tbody>${qRows || '<tr><td colspan="6" class="text-center text-gray-500 py-3">Belum ada soal aktif.</td></tr>'}</tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      $('analisisBody').innerHTML = `
+        <h4 style="margin:0 0 8px;color:var(--hd2);font-size:14.5px">Rekapitulasi per Mata Pelajaran</h4>
+        <div class="tbl-wrap">
+          <table class="adm-tbl" style="min-width:540px">
+            <thead><tr><th>Mapel</th><th>Selesai</th><th>Rata-rata</th><th>Tertinggi</th><th>Terendah</th><th>Tuntas KKM</th></tr></thead>
+            <tbody>${rekapRows}</tbody>
+          </table>
+        </div>
+        ${itemSections}
+      `;
       $('analisisModal').hidden = false;
     }
 
     function exportHasilExcel() {
-      if (typeof XLSX === 'undefined') { showMsg('Library Belum Siap', 'SheetJS belum dimuat.'); return; }
+      if (typeof XLSX === 'undefined') { showMsg('Library Belum Siap', 'SheetJS sedang dimuat.'); return; }
       const list = getFilteredResults();
-      if (list.length === 0) { showToast('Tidak ada data hasil untuk diekspor.'); return; }
+      if (list.length === 0) { showMsg('Tidak Ada Data', 'Belum ada hasil ujian sesuai filter untuk diekspor.'); return; }
       const rows = list.map((r, i) => {
         const ms = getMapelCfg(r.mapel);
         const pred = getPredikatNilai(r.nilai, ms);
@@ -4555,28 +5612,334 @@ service cloud.firestore {
           Status: r.status,
           Pelanggaran: num(r.pel, 0),
           Poin: num(r.poin, 0),
-          PoinMaks: num(r.poinMax, 0),
+          PoinMax: num(r.poinMax, 0),
           Nilai: num(r.nilai, 0),
           Predikat: r.status === 'Selesai' ? pred.label : '-',
-          Ketuntasan: r.status === 'Selesai' ? (tnt ? 'Tuntas' : 'Belum Tuntas') : '-',
-          Mulai: fmtDateTime(r.startTime),
-          Selesai: fmtDateTime(r.endTime),
+          KKM: num(ms.kkm, 70),
+          Ketuntasan: r.status === 'Selesai' ? (tnt ? 'Tuntas' : 'Remidi') : '-',
+          WaktuMulai: fmtDateTime(r.startTime),
+          WaktuSelesai: r.endTime ? fmtDateTime(r.endTime) : '-',
           Keterangan: r.ket || ''
         };
       });
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.json_to_sheet(rows);
-      XLSX.utils.book_append_sheet(wb, ws, 'Hasil_CBT');
-      XLSX.writeFile(wb, `Rekap_Nilai_CBT_${todayISO()}.xlsx`);
+      XLSX.utils.book_append_sheet(wb, ws, 'Hasil_Ujian');
+      XLSX.writeFile(wb, `Hasil_CBT_${todayISO()}.xlsx`);
+      showToast(`Berhasil mengekspor ${rows.length} data hasil ke Excel.`);
     }
 
-    // ---------- Inisialisasi Awal UI ----------
+    function exportBackupJSON() {
+      try {
+        const payload = {
+          app: 'CBT Yayasan Mutakhir Petir',
+          exportedAt: new Date().toISOString(),
+          data: {
+            config: DB.config,
+            students: DB.students,
+            banks: DB.banks,
+            results: DB.results
+          }
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Backup_CBT_YAUMU_${todayISO()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('File backup JSON berhasil diunduh.');
+      } catch (e) {
+        showMsg('Gagal Backup', String(e.message || e));
+      }
+    }
+
+    async function importBackupJSON(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const txt = await file.text();
+        const parsed = JSON.parse(txt);
+        const src = (parsed && parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;
+        if (!src || !src.config || !src.banks) {
+          showMsg('File Tidak Valid', 'Format JSON tidak sesuai backup CBT.');
+          return;
+        }
+        const ok = await askConfirm('Restore Backup JSON', 'Data pengaturan, siswa, bank soal, dan hasil akan diganti dengan isi file backup lalu disinkronkan ke Cloud. Lanjutkan?');
+        if (!ok) return;
+
+        showBusy(true, 'Memulihkan backup & mengirim ke Cloud...');
+        isSyncingBatch = true;
+        DB.config = Object.assign({}, getSeedDB().config, src.config);
+        DB.config.updatedAt = Date.now();
+        DB.students = Array.isArray(src.students) ? src.students : [];
+        DB.banks = src.banks && typeof src.banks === 'object' ? src.banks : {};
+        Object.keys(DB.banks).forEach(m => dirtyBanks.add(m));
+        saveDirtyBanks();
+        DB.results = src.results && typeof src.results === 'object' ? src.results : {};
+        saveDbCache();
+
+        const okCfg = await persistConfig(false);
+        const okSw = await persistStudents(false);
+        const failedBanks = [];
+        for (const m of Object.keys(DB.banks)) {
+          const okB = await persistBank(m, false);
+          if (!okB) failedBanks.push(m);
+        }
+        let failedRes = 0;
+        for (const rk of Object.keys(DB.results)) {
+          try { await persistResult(rk, DB.results[rk]); } catch (e) { failedRes++; }
+        }
+        isSyncingBatch = false;
+        showBusy(false);
+        refreshBrandingLogos();
+        refreshLoginMapelDropdown();
+        pindahTabAdmin(currentAdminTab || 'pengaturan');
+        if (okCfg && okSw && failedBanks.length === 0 && failedRes === 0) {
+          showToast('Restore backup selesai & tersinkron ke Cloud!');
+        } else {
+          showMsg('Restore Tersimpan Lokal (Sebagian Gagal ke Cloud)', `Pengaturan: ${okCfg ? 'OK' : 'GAGAL'}\nSiswa: ${okSw ? 'OK' : 'GAGAL'}\nBank Soal gagal: ${failedBanks.length ? failedBanks.join(', ') : '0'}\nHasil gagal: ${failedRes}`);
+        }
+      } catch (e) {
+        isSyncingBatch = false;
+        showBusy(false);
+        showMsg('Gagal Restore JSON', String(e.message || e));
+      } finally {
+        input.value = '';
+      }
+    }
+
+    // ---------- Status, Diagnostik & Tes Koneksi Firebase ----------
+    function updateFbBadge(state, text, detail) {
+      const dotCls = state === 'ok' ? 'fb-dot ok' : (state === 'err' ? 'fb-dot err' : 'fb-dot');
+      ['fbDotTop', 'fbDotAdm'].forEach(id => {
+        const el = $(id);
+        if (el) el.className = dotCls;
+      });
+      ['fbTextTop', 'fbTextAdm'].forEach(id => {
+        const el = $(id);
+        if (el) el.textContent = text || '';
+      });
+      const alertBox = $('admFbAlert');
+      const alertTxt = $('admFbAlertText');
+      if (alertBox && alertTxt) {
+        if (state === 'err') {
+          alertBox.hidden = false;
+          alertTxt.textContent = `${text || 'Koneksi gagal'}${detail ? ' — ' + detail : ''}`;
+        } else {
+          alertBox.hidden = true;
+          alertTxt.textContent = '';
+        }
+      }
+    }
+    window.updateFbBadge = updateFbBadge;
+
+    function copyTextFallback(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = String(text || '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function getDiagHint(code) {
+      const c = String(code || '').toLowerCase();
+      if (c === 'file-protocol') return 'File dibuka langsung lewat file://. Unggah ke HTTPS (GitHub Pages/Netlify/hosting sekolah) atau jalankan lewat http://localhost.';
+      if (c.includes('operation-not-allowed') || c.includes('configuration-not-found')) return 'Buka Firebase Console → Authentication → Sign-in method → aktifkan Anonymous lalu klik Save.';
+      if (c.includes('unauthorized-domain')) return `Tambahkan domain "${location.hostname || 'domain-anda'}" di Firebase Console → Authentication → Settings → Authorized domains.`;
+      if (c.includes('permission-denied')) return 'Salin Firestore Rules di bawah, tempel di Firebase Console → Firestore → tab Rules, lalu klik Publish.';
+      if (c.includes('not-found')) return 'Pastikan Cloud Firestore Database (default) sudah dibuat di Firebase Console.';
+      if (c.includes('timeout') || c.includes('unavailable')) return 'Koneksi jaringan lambat atau firewall/ad-blocker memblokir akses ke Firebase/Google.';
+      return 'Periksa koneksi internet, Authentication Anonymous, dan Firestore Rules pada proyek cbtmutahir.';
+    }
+
+    function bukaDiagnostikFB() {
+      const diag = (window.FB && window.FB.getDiag) ? window.FB.getDiag() : {
+        state: 'err',
+        message: 'SDK Firebase belum siap',
+        projectId: 'cbtmutahir',
+        appId: 'cbt-smpn3-cikeusal',
+        transport: '-',
+        uid: '',
+        errorCode: 'sdk-not-loaded',
+        errorDetail: 'Modul Firebase belum selesai dimuat atau terblokir.'
+      };
+      const stBadge = diag.state === 'ok'
+        ? '<span class="badge bg-green">TERHUBUNG</span>'
+        : (diag.state === 'err' ? '<span class="badge bg-red">BERMASALAH</span>' : '<span class="badge bg-yel">MENGHUBUNGKAN</span>');
+      $('diagBody').innerHTML = `
+        <div style="background:#faf2f7;border:1px solid var(--line);border-radius:10px;padding:12px;line-height:1.8">
+          <div><b>Status:</b> ${stBadge} ${esc(diag.message || '')}</div>
+          <div><b>Proyek Firebase:</b> <code>${esc(diag.projectId || 'cbtmutahir')}</code> &bull; <b>App ID Path:</b> <code>${esc(diag.appId || '-')}</code></div>
+          <div><b>Protokol / Domain:</b> <code>${esc(location.protocol)}//${esc(location.host || 'local')}</code></div>
+          <div><b>Transport / UID:</b> ${esc(diag.transport || '-')} &bull; <code>${esc(diag.uid || '-')}</code></div>
+          ${diag.errorCode ? `<div><b>Kode Error:</b> <code style="color:#b91c1c">${esc(diag.errorCode)}</code></div>` : ''}
+          ${diag.errorDetail ? `<div style="color:#991b1b;font-size:12.5px"><b>Detail:</b> ${esc(diag.errorDetail)}</div>` : ''}
+        </div>
+        ${diag.state !== 'ok' ? `<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:8px;padding:10px;font-size:12.5px;color:#78350f"><b>Saran Perbaikan:</b> ${esc(getDiagHint(diag.errorCode))}</div>` : ''}
+      `;
+      $('diagModal').hidden = false;
+    }
+
+    function salinRules() {
+      const pre = $('rulesPre');
+      const txt = pre ? pre.textContent : '';
+      if (copyTextFallback(txt)) showToast('Firestore Rules berhasil disalin!');
+      else showMsg('Salin Manual', txt);
+    }
+
+    function salinDiagError() {
+      const diag = (window.FB && window.FB.getDiag) ? window.FB.getDiag() : { message: 'SDK Firebase belum siap' };
+      const txt = JSON.stringify({
+        url: location.href,
+        protocol: location.protocol,
+        time: new Date().toISOString(),
+        diag
+      }, null, 2);
+      if (copyTextFallback(txt)) showToast('Detail diagnostik berhasil disalin!');
+      else showMsg('Salin Detail Error', txt);
+    }
+
+    async function tesKoneksiFirebase() {
+      if (!window.FB || !window.FB.testConnection) {
+        updateFbBadge('err', 'SDK Belum Siap', 'Modul Firebase belum selesai dimuat atau diblokir browser.');
+        bukaDiagnostikFB();
+        return;
+      }
+      showBusy(true, 'Menguji koneksi baca/tulis ke Firebase cbtmutahir...');
+      const res = await window.FB.testConnection();
+      showBusy(false);
+      if (!$('diagModal').hidden) bukaDiagnostikFB();
+      if (res && res.ok) {
+        showToast(`Koneksi ke Firebase (${res.projectId}) BERHASIL!`);
+      } else {
+        showMsg('Koneksi Firebase Gagal', `Kode: ${(res && res.errorCode) || '-'}\nDetail: ${(res && res.errorDetail) || '-'}\n\n${getDiagHint(res && res.errorCode)}`);
+      }
+    }
+
+    // ---------- Pemulihan Layar Saat F5 & Inisialisasi Awal UI ----------
+    function restoreSessionState() {
+      const s = loadSessionState();
+      if (!s || !s.fase || s.fase === 'login') {
+        fase = 'login';
+        showScreen('pLogin');
+        return;
+      }
+
+      if (s.fontScale) fontScale = Math.max(12, Math.min(24, num(s.fontScale, 15)));
+      filterKelasSiswa = s.filterKelasSiswa || '';
+      filterMapelSoal = s.filterMapelSoal || '';
+      filterHasilMapel = s.filterHasilMapel || '';
+      filterHasilKelas = s.filterHasilKelas || '';
+      filterHasilStatus = s.filterHasilStatus || '';
+      if ($('fltHasilStatus')) $('fltHasilStatus').value = filterHasilStatus;
+      activeCfgMapel = s.activeCfgMapel || '';
+
+      if (s.fase === 'admin' && s.adminAuthenticated) {
+        adminAuthenticated = true;
+        fase = 'admin';
+        currentAdminTab = s.adminTab || 'pengaturan';
+        showScreen('adminWrap');
+        refreshBrandingLogos();
+        pindahTabAdmin(currentAdminTab);
+        return;
+      }
+
+      if (s.fase === 'exam' || s.fase === 'konfirm') {
+        const cachedRec = loadActiveExamCache();
+        const key = s.examKey || (cachedRec && cachedRec.key) || '';
+        const recFromDb = key ? DB.results[key] : null;
+        let rec = cachedRec || recFromDb;
+        if (recFromDb && cachedRec) {
+          rec = (num(recFromDb.updatedAt, 0) > num(cachedRec.updatedAt, 0)) ? recFromDb : cachedRec;
+        }
+        if (rec && rec.status === 'Selesai') {
+          ssDel(EXAM_REC_KEY);
+          showResultScreen(rec, getMapelCfg(rec.mapel));
+          return;
+        }
+        if (rec && rec.status === 'Mengerjakan') {
+          const mapel = s.examMapel || rec.mapel;
+          const ms = getMapelCfg(mapel);
+          const sw = (DB.students || []).find(x => String(x.user) === String(rec.user)) || {
+            user: rec.user,
+            nama: rec.nama,
+            kelas: rec.kelas
+          };
+          const qs = getActiveQuestionsForMapel(mapel, dateISOFromMs(rec.startTime));
+          const items = qs.length ? buildExamItems(qs, ms, rec.seed || 123456) : [];
+          DB.results[key || resultKey(rec.user, mapel)] = rec;
+          enterExamScreen(sw, mapel, ms, rec, items, s.examIdx || 0, !!s.examConfirmedOnServer || !!recFromDb);
+          if (s.fase === 'konfirm') bukaKonfirmasi();
+          if (cachedRec && (!recFromDb || num(cachedRec.updatedAt, 0) > num(recFromDb.updatedAt, 0))) {
+            pendingSaveRev = 1;
+            setSaveIndicator('wait', 'Menyinkronkan...');
+            setTimeout(() => flushExamSave(), 800);
+          }
+          return;
+        }
+      }
+
+      if (s.fase === 'hasil') {
+        const saved = loadLastResultCache();
+        const rec = (saved && saved.rec) || (s.lastResultKey && DB.results[s.lastResultKey]);
+        if (rec) {
+          showResultScreen(rec, getMapelCfg(rec.mapel));
+          return;
+        }
+      }
+
+      if ((s.fase === 'data' || s.fase === 'tes') && s.pendingUser && s.pendingMapel) {
+        const sw = (DB.students || []).find(x => String(x.user) === String(s.pendingUser));
+        if (sw) {
+          pendingStudent = sw;
+          pendingMapel = s.pendingMapel;
+          if (s.fase === 'data') {
+            $('dUser').value = sw.user;
+            $('dNama').value = sw.nama;
+            $('dKelasMapel').value = `${sw.kelas} / ${pendingMapel}`;
+            populateDobFields(sw.tglLahir);
+            fase = 'data';
+            showScreen('pData');
+            return;
+          }
+          const ms = getMapelCfg(pendingMapel);
+          const key = resultKey(sw.user, pendingMapel);
+          const ex = DB.results[key];
+          const qs = getActiveQuestionsForMapel(pendingMapel);
+          renderKonfirmTesScreen(sw, pendingMapel, ms, !!(ex && ex.status === 'Mengerjakan'), qs.length);
+          return;
+        }
+      }
+
+      fase = 'login';
+      showScreen('pLogin');
+    }
+
     (function initUI() {
+      loadDbCache();
+      loadDirtyBanks();
+      loadBankSyncInfo();
       initDobSelects();
       refreshBrandingLogos();
       refreshLoginMapelDropdown();
-      showScreen('pLogin');
-      // Deteksi otomatis bila CDN Firebase gagal dimuat/diblokir
+      restoreSessionState();
+      if (Object.keys(loadPendingFinals()).length > 0) {
+        startPendingFinalRetry();
+        setTimeout(() => retryPendingFinals(false), 1500);
+      }
       setTimeout(() => {
         if (!window.FB && typeof updateFbBadge === 'function') {
           updateFbBadge('err', 'SDK Firebase Gagal Dimuat', 'Script dari www.gstatic.com tidak merespons. Periksa internet, firewall, atau ekstensi ad-blocker.');
@@ -4604,7 +5967,6 @@ service cloud.firestore {
       measurementId: "G-N92RR4RDKQ"
     };
 
-    // Jalur tetap agar seluruh data lama di cbtmutahir tetap tersambung
     const appId = 'cbt-smpn3-cikeusal';
     const BASE = ['artifacts', appId, 'public', 'data'];
 
@@ -4656,6 +6018,37 @@ service cloud.firestore {
     let subscribed = false;
     let initPromise = null;
     const unsubs = [];
+
+    const syncFlags = { config: false, students: false, banks: false, results: false };
+    let initialSyncDone = false;
+    const initialSyncResolvers = [];
+
+    function markInitialPart(part) {
+      syncFlags[part] = true;
+      if (!initialSyncDone && syncFlags.config && syncFlags.students && syncFlags.banks && syncFlags.results) {
+        resolveInitialSync();
+      }
+    }
+
+    function resolveInitialSync() {
+      if (initialSyncDone) return;
+      initialSyncDone = true;
+      while (initialSyncResolvers.length) {
+        const fn = initialSyncResolvers.shift();
+        try { fn(true); } catch (e) {}
+      }
+    }
+
+    function waitForInitialSync(maxMs = 9000) {
+      if (initialSyncDone) return Promise.resolve(true);
+      return new Promise(resolve => {
+        const timer = setTimeout(() => resolve(false), maxMs);
+        initialSyncResolvers.push(() => {
+          clearTimeout(timer);
+          resolve(true);
+        });
+      });
+    }
 
     function initAppServices() {
       if (!app) {
@@ -4710,95 +6103,173 @@ service cloud.firestore {
         safeUpdateFbBadge('err', 'Akses Ditolak', (err && err.message) ? err.message : String(err));
       };
 
-      // 1. Config
       unsubs.push(onSnapshot(docRef('meta', 'config'), snap => {
         if (snap.exists() && typeof window.onFBUpdate === 'function') {
           window.onFBUpdate('config', snap.data());
         }
-      }, err => onSnapErr('config', err)));
+        markInitialPart('config');
+      }, err => { markInitialPart('config'); onSnapErr('config', err); }));
 
-      // 2. Students (chunked agar aman > 1 MB)
       unsubs.push(onSnapshot(colRef('students_bundle'), snap => {
-        if (snap.empty) return;
-        const docs = [];
-        snap.forEach(d => docs.push({ id: d.id, data: d.data() }));
-        docs.sort((a, b) => a.id.localeCompare(b.id));
-        const merged = [];
-        docs.forEach(item => {
-          if (Array.isArray(item.data && item.data.list)) merged.push(...item.data.list);
-        });
-        if (typeof window.onFBUpdate === 'function') window.onFBUpdate('students', merged);
-      }, err => onSnapErr('students', err)));
+        if (!snap.empty || seeded) {
+          const docs = [];
+          snap.forEach(d => docs.push({ id: d.id, data: d.data() }));
+          docs.sort((a, b) => a.id.localeCompare(b.id));
+          const merged = [];
+          docs.forEach(item => {
+            if (Array.isArray(item.data && item.data.list)) merged.push(...item.data.list);
+          });
+          if (typeof window.onFBUpdate === 'function') window.onFBUpdate('students', merged);
+        }
+        markInitialPart('students');
+      }, err => { markInitialPart('students'); onSnapErr('students', err); }));
 
-      // 3. Banks (per mapel)
       unsubs.push(onSnapshot(colRef('banks'), snap => {
-        if (snap.empty) return;
-        const map = {};
-        snap.forEach(d => {
-          const data = d.data() || {};
-          const m = data.mapel || d.id;
-          map[m] = Array.isArray(data.questions) ? data.questions : [];
-        });
-        if (typeof window.onFBUpdate === 'function') window.onFBUpdate('banks', map);
-      }, err => onSnapErr('banks', err)));
+        if (!snap.empty || seeded) {
+          const map = {};
+          snap.forEach(d => {
+            const data = d.data() || {};
+            const m = data.mapel || d.id;
+            map[m] = Array.isArray(data.questions) ? data.questions : [];
+          });
+          if (typeof window.onFBUpdate === 'function') window.onFBUpdate('banks', map);
+        }
+        markInitialPart('banks');
+      }, err => { markInitialPart('banks'); onSnapErr('banks', err); }));
 
-      // 4. Results (per user__mapel)
       unsubs.push(onSnapshot(colRef('results'), snap => {
         const map = {};
         snap.forEach(d => {
           const data = d.data() || {};
           map[d.id] = Object.assign({ key: d.id }, data);
         });
-        if (typeof window.onFBUpdate === 'function') window.onFBUpdate('results', map);
-      }, err => onSnapErr('results', err)));
+        if (typeof window.onFBUpdate === 'function') {
+          window.onFBUpdate('results', map, { fromCache: !!(snap.metadata && snap.metadata.fromCache) });
+        }
+        markInitialPart('results');
+      }, err => { markInitialPart('results'); onSnapErr('results', err); }));
 
       subscribed = true;
     }
 
-    async function saveConfigCloud(cfg) {
+    // Mengambil konfigurasi terbaru dari Firestore (dipakai saat cek ulang token/jadwal)
+    async function refreshConfigNow() {
       await ensureAuth();
-      await withTimeout(setDoc(docRef('meta', 'config'), JSON.parse(JSON.stringify(cfg))), 20000, 'Simpan Konfigurasi');
+      const snap = await withTimeout(getDoc(docRef('meta', 'config')), 15000, 'Baca Konfigurasi Firestore');
+      if (snap.exists() && typeof window.onFBUpdate === 'function') {
+        window.onFBUpdate('config', snap.data());
+      }
+      return snap.exists() ? snap.data() : null;
     }
 
+    // Menyimpan pengaturan umum, mapel aktif, token, jadwal, dan bobot nilai ke Firestore
+    async function saveConfigCloud(cfg) {
+      await ensureAuth();
+      const payload = JSON.parse(JSON.stringify(cfg || {}));
+      if (!payload.updatedAt) payload.updatedAt = Date.now();
+      await withTimeout(setDoc(docRef('meta', 'config'), payload), 20000, 'Simpan Konfigurasi');
+    }
+
+    // Menyimpan daftar siswa per pecahan 180 siswa agar aman dari batas ukuran dokumen 1 MB Firestore
     async function saveStudentsCloud(list) {
       await ensureAuth();
-      const arr = Array.isArray(list) ? list : [];
-      const chunkSize = 180;
+      const arr = Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : [];
+      const CHUNK_SIZE = 180;
       const chunks = [];
-      for (let i = 0; i < arr.length; i += chunkSize) {
-        chunks.push(arr.slice(i, i + chunkSize));
+      for (let i = 0; i < arr.length; i += CHUNK_SIZE) {
+        chunks.push(arr.slice(i, i + CHUNK_SIZE));
       }
       if (chunks.length === 0) chunks.push([]);
 
+      const keepIds = new Set();
+      const now = Date.now();
       for (let i = 0; i < chunks.length; i++) {
-        const partId = 'part_' + String(i).padStart(3, '0');
-        await withTimeout(setDoc(docRef('students_bundle', partId), {
-          list: JSON.parse(JSON.stringify(chunks[i])),
-          updatedAt: Date.now()
-        }), 20000, 'Simpan Data Siswa');
-      }
-      const existing = await withTimeout(getDocs(colRef('students_bundle')), 20000, 'Cek Part Siswa');
-      for (const d of existing.docs) {
-        const m = d.id.match(/^part_(\d+)$/);
-        if (m && parseInt(m[1], 10) >= chunks.length) {
-          await deleteDoc(d.ref);
+        const docId = `part_${String(i).padStart(3, '0')}`;
+        const payload = {
+          list: chunks[i],
+          count: chunks[i].length,
+          part: i,
+          totalParts: chunks.length,
+          updatedAt: now
+        };
+        const bytes = estimateByteSize(JSON.stringify(payload));
+        if (bytes > 950000) {
+          const err = new Error(`Ukuran data siswa (${docId}) terlalu besar (${Math.round(bytes / 1024)} KB, batas Firestore ~1 MB). Hindari foto base64 dan gunakan URL gambar.`);
+          err.code = 'students-too-large';
+          throw err;
         }
+        keepIds.add(docId);
+        await withTimeout(setDoc(docRef('students_bundle', docId), payload), 25000, `Simpan Siswa (${docId})`);
+      }
+
+      // Bersihkan dokumen pecahan lama jika jumlah siswa berkurang
+      try {
+        const existingSnap = await withTimeout(getDocs(colRef('students_bundle')), 15000, 'Cek Pecahan Siswa');
+        const deletions = [];
+        existingSnap.forEach(d => {
+          if (!keepIds.has(d.id)) {
+            deletions.push(withTimeout(deleteDoc(docRef('students_bundle', d.id)), 15000, `Hapus ${d.id}`));
+          }
+        });
+        if (deletions.length > 0) await Promise.all(deletions);
+      } catch (e) {
+        console.warn('Gagal membersihkan pecahan students_bundle lama:', e);
+      }
+    }
+
+    function estimateByteSize(str) {
+      try {
+        return new TextEncoder().encode(str).length;
+      } catch (e) {
+        return str.length * 2;
       }
     }
 
     async function saveBankCloud(mapel, questions) {
       await ensureAuth();
       const id = sanitizeDocId(mapel);
-      await withTimeout(setDoc(docRef('banks', id), {
+      const payload = {
         mapel,
         questions: JSON.parse(JSON.stringify(questions || [])),
         updatedAt: Date.now()
-      }), 20000, `Simpan Soal ${mapel}`);
+      };
+      const bytes = estimateByteSize(JSON.stringify(payload));
+      if (bytes > 950000) {
+        const err = new Error(`Ukuran bank soal "${mapel}" terlalu besar (${Math.round(bytes / 1024)} KB, batas Firestore ~1 MB). Kurangi teks sangat panjang atau ganti gambar base64 dengan URL gambar.`);
+        err.code = 'bank-too-large';
+        throw err;
+      }
+      await withTimeout(setDoc(docRef('banks', id), payload), 25000, `Simpan Soal ${mapel}`);
+    }
+
+    async function pullBanksNow() {
+      await ensureAuth();
+      const snap = await withTimeout(getDocs(colRef('banks')), 20000, 'Muat Bank Soal Firestore');
+      const map = {};
+      let countSoal = 0;
+      snap.forEach(d => {
+        const data = d.data() || {};
+        const m = data.mapel || d.id;
+        const qs = Array.isArray(data.questions) ? data.questions : [];
+        map[m] = qs;
+        countSoal += qs.length;
+      });
+      if (typeof window.onFBUpdate === 'function') window.onFBUpdate('banks', map);
+      return { ok: true, countMapel: Object.keys(map).length, countSoal, map };
+    }
+
+    async function ensureConnected() {
+      if (location.protocol === 'file:') return false;
+      if (initPromise) await initPromise;
+      if (!subscribed || !fbUser) {
+        await initFirebase();
+      }
+      return subscribed && !!fbUser;
     }
 
     async function deleteBankCloud(mapel) {
       await ensureAuth();
-      await deleteDoc(docRef('banks', sanitizeDocId(mapel)));
+      await withTimeout(deleteDoc(docRef('banks', sanitizeDocId(mapel))), 20000, `Hapus Soal ${mapel}`);
     }
 
     async function saveResultCloud(key, rec) {
@@ -4808,7 +6279,16 @@ service cloud.firestore {
 
     async function deleteResultCloud(key) {
       await ensureAuth();
-      await deleteDoc(docRef('results', sanitizeDocId(key)));
+      await withTimeout(deleteDoc(docRef('results', sanitizeDocId(key))), 20000, 'Hapus Hasil Siswa');
+    }
+
+    async function checkResultExists(key) {
+      await ensureAuth();
+      const snap = await withTimeout(getDoc(docRef('results', sanitizeDocId(key))), 12000, 'Cek Sesi Siswa');
+      return {
+        exists: snap.exists(),
+        data: snap.exists() ? Object.assign({ key: snap.id }, snap.data()) : null
+      };
     }
 
     async function seedIfEmpty() {
@@ -4829,6 +6309,7 @@ service cloud.firestore {
         if (location.protocol === 'file:') {
           diagState.errorCode = 'file-protocol';
           safeUpdateFbBadge('err', 'Mode file:// (Offline)', 'Buka aplikasi melalui hosting HTTPS atau http://localhost agar Firebase dapat terhubung.');
+          resolveInitialSync();
           return;
         }
         try {
@@ -4839,10 +6320,14 @@ service cloud.firestore {
           if (!subscribed) subscribeRealtime();
           diagState.errorCode = '';
           safeUpdateFbBadge('ok', `Online (${firebaseConfig.projectId})`, '');
+          if (typeof window.onFBReconnected === 'function') {
+            window.onFBReconnected();
+          }
         } catch (err) {
           diagState.errorCode = (err && err.code) ? err.code : 'init-error';
           const msg = (err && err.message) ? err.message : String(err);
           safeUpdateFbBadge('err', 'Gagal Konek Cloud', msg);
+          resolveInitialSync();
         } finally {
           initPromise = null;
         }
@@ -4857,6 +6342,12 @@ service cloud.firestore {
       deleteBank: deleteBankCloud,
       saveResult: saveResultCloud,
       deleteResult: deleteResultCloud,
+      checkResultExists,
+      refreshConfigNow,
+      pullBanksNow,
+      ensureConnected,
+      isInitialSynced: () => initialSyncDone,
+      waitForInitialSync,
       getDiag: () => Object.assign({}, diagState),
       testConnection: async () => {
         if (location.protocol === 'file:') {
@@ -4876,6 +6367,9 @@ service cloud.firestore {
           if (!subscribed) subscribeRealtime();
           diagState.errorCode = '';
           safeUpdateFbBadge('ok', `Online (${firebaseConfig.projectId})`, '');
+          if (typeof window.onFBReconnected === 'function') {
+            window.onFBReconnected();
+          }
           return { ok: true, projectId: firebaseConfig.projectId };
         } catch (err) {
           diagState.errorCode = (err && err.code) ? err.code : 'test-error';
