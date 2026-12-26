@@ -387,7 +387,7 @@
 
     .esai-box {
       width: 100%;
-      min-height: 150px;
+      min-height: 170px;
       padding: 12px;
       border: 1.5px solid var(--line);
       border-radius: 9px;
@@ -396,7 +396,10 @@
       line-height: 1.6;
       resize: vertical;
       outline: none;
+      background: #fff;
+      color: var(--ink);
       user-select: text;
+      -webkit-user-select: text;
     }
     .esai-box:focus { border-color: var(--pri); box-shadow: 0 0 0 3px rgba(150, 47, 116, .15); }
 
@@ -1559,6 +1562,61 @@ service cloud.firestore {
       return u;
     }
 
+    // Validasi URL gambar soal/stimulus: abaikan placeholder kosong ("-", "tidak ada", dsb.)
+    function validQuestionImgUrl(raw) {
+      const s = String(raw == null ? '' : raw).trim();
+      if (!s) return '';
+      if (/^(-+|—+|–+|\.+|0|x|none|null|undefined|n\/a|na|nihil|kosong|tidak|tidak\s*ada|tdk\s*ada|belum\s*ada|tanpa\s*gambar|no\s*image|no|false|empty)$/i.test(s)) {
+        return '';
+      }
+      const url = gUrl(s);
+      if (!url) return '';
+      if (/^https?:\/\/\S+$/i.test(url)) return url;
+      if (/^data:image\/[a-zA-Z0-9+.-]+;base64,/i.test(url)) return url;
+      if (/^(?!([a-zA-Z]:|\\\\))[a-zA-Z0-9._%\s\/-]+\.(png|jpe?g|gif|webp|svg|bmp)(\?.*)?$/i.test(url)) return url;
+      return '';
+    }
+
+    // Jika gambar gagal dimuat di layar siswa, sembunyikan gambar (dan panel stimulus bila tanpa teks)
+    function handleStudentImgError(imgEl, isStim) {
+      if (!imgEl) return;
+      imgEl.onerror = null;
+      imgEl.remove();
+      if (isStim) {
+        const stimPane = $('xStimPane');
+        const splitEl = $('xSplit');
+        if (stimPane) {
+          const txtEl = stimPane.querySelector('.qtxt');
+          const hasText = !!(txtEl && String(txtEl.textContent || '').trim() !== '');
+          const hasOtherImg = !!stimPane.querySelector('img');
+          if (!hasText && !hasOtherImg) {
+            stimPane.hidden = true;
+            if (splitEl) splitEl.className = 'split one';
+          }
+        }
+      }
+    }
+    window.handleStudentImgError = handleStudentImgError;
+
+    // Normalisasi penulisan tipe soal termasuk variasi "ESAY", "ESSAI", "URAIAN", "ISIAN"
+    function normalizeTipeSoal(raw) {
+      const t = String(raw || 'PG').trim().toUpperCase();
+      if (t.includes('MCMA') || t.includes('PGK') || t.includes('KOMPLEKS') || t.includes('MULTI')) return 'MCMA';
+      if (t.includes('KAT') || t.includes('BENAR') || t.includes('SALAH') || /\bB\s*\/\s*S\b/.test(t) || t === 'BS' || t.includes('TABEL')) return 'KATEGORI';
+      if (t.includes('ESAI') || t.includes('ESAY') || t.includes('ESSAY') || t.includes('ESSAI') || t.includes('URAIAN') || t.includes('ISIAN') || t.includes('JAWABAN SINGKAT') || t.includes('SHORT')) return 'ESAI';
+      return 'PG';
+    }
+
+    // Auto-deteksi tipe soal agar soal lama bertipe PG tanpa pilihan jawaban tetap tampil sebagai ESAI
+    function resolveQuestionTipe(q) {
+      if (!q) return 'PG';
+      const norm = normalizeTipeSoal(q.tipe);
+      if (norm !== 'PG') return norm;
+      const opts = Array.isArray(q.opsi) ? q.opsi.filter(x => String(x == null ? '' : x).trim() !== '') : [];
+      if (opts.length === 0) return 'ESAI';
+      return 'PG';
+    }
+
     function sanitizeId(str) {
       return String(str || 'default').trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120) || 'default';
     }
@@ -2078,7 +2136,7 @@ service cloud.firestore {
         ? questions.slice()
         : seededShuffle(questions, baseSeed);
       return orderedQs.map((q, idx) => {
-        const tipe = String(q.tipe || 'PG').toUpperCase();
+        const tipe = resolveQuestionTipe(q);
         const opsiLen = Array.isArray(q.opsi) ? q.opsi.length : 0;
         let optOrder = Array.from({ length: opsiLen }, (_, i) => i);
         if ((tipe === 'PG' || tipe === 'MCMA') && opsiLen > 1 && (!ms || ms.acakPilihan !== 'TIDAK')) {
@@ -3443,7 +3501,7 @@ service cloud.firestore {
     function isItemAnswered(item) {
       if (!examState || !item) return false;
       const ans = (examState.rec.jawaban || {})[item.qKey];
-      const tipe = String(item.q.tipe || 'PG').toUpperCase();
+      const tipe = resolveQuestionTipe(item.q);
       if (tipe === 'PG') return typeof ans === 'string' && ans.trim() !== '';
       if (tipe === 'MCMA') return Array.isArray(ans) && ans.length > 0;
       if (tipe === 'KATEGORI') {
@@ -3475,7 +3533,7 @@ service cloud.firestore {
       const item = examState.items[idx];
       const q = item.q;
       const qKey = item.qKey;
-      const tipe = String(q.tipe || 'PG').toUpperCase();
+      const tipe = resolveQuestionTipe(q);
 
       $('xNo').textContent = `Soal ${idx + 1} / ${total}`;
       $('xTipe').textContent = tipe;
@@ -3483,23 +3541,24 @@ service cloud.firestore {
       $('btnNext').innerHTML = idx === total - 1 ? 'Selesai Tes &#10004;' : 'Selanjutnya &rarr;';
       $('chkRagu').checked = !!(examState.rec.ragu && examState.rec.ragu[qKey]);
 
-      const hasStim = !!(String(q.stim || '').trim() || String(q.stimImg || '').trim());
+      const sText = String(q.stim || '').trim();
+      const sImg = validQuestionImgUrl(q.stimImg);
+      const hasStim = !!(sText || sImg);
       $('xSplit').className = hasStim ? 'split' : 'split one';
       $('xStimPane').hidden = !hasStim;
       if (hasStim) {
-        const sImg = gUrl(q.stimImg);
         $('xStimPane').innerHTML = `
           <h4>Bacaan / Stimulus${q.grup ? ' (' + esc(q.grup) + ')' : ''}</h4>
-          ${sImg ? `<img class="qimg" src="${esc(sImg)}" alt="Gambar Stimulus" onclick="zoomImgSrc(this.src)" onerror="this.onerror=null;this.src='${IMG_FALLBACK}'">` : ''}
-          <div class="qtxt" style="font-size:${fontScale}px">${esc(q.stim || '')}</div>
+          ${sImg ? `<img class="qimg" src="${esc(sImg)}" alt="Gambar Stimulus" onclick="zoomImgSrc(this.src)" onerror="handleStudentImgError(this, true)">` : ''}
+          ${sText ? `<div class="qtxt" style="font-size:${fontScale}px">${esc(q.stim)}</div>` : ''}
         `;
         renderKaTeX($('xStimPane'));
       }
 
-      const qImg = gUrl(q.img);
+      const qImg = validQuestionImgUrl(q.img);
       const ans = (examState.rec.jawaban || {})[qKey];
       let bodyHtml = `
-        ${qImg ? `<img class="qimg" src="${esc(qImg)}" alt="Gambar Soal" onclick="zoomImgSrc(this.src)" onerror="this.onerror=null;this.src='${IMG_FALLBACK}'">` : ''}
+        ${qImg ? `<img class="qimg" src="${esc(qImg)}" alt="Gambar Soal" onclick="zoomImgSrc(this.src)" onerror="handleStudentImgError(this, false)">` : ''}
         <div class="qtxt" style="font-size:${fontScale}px;margin-bottom:14px">${esc(q.tanya || '')}</div>
       `;
 
@@ -3559,9 +3618,16 @@ service cloud.firestore {
           </table>
         `;
       } else if (tipe === 'ESAI') {
+        const val = typeof ans === 'string' ? ans : '';
         bodyHtml += `
-          <textarea class="esai-box" id="esaiAns" style="font-size:${fontScale}px" placeholder="Ketik jawaban uraian Anda di sini...">${esc(typeof ans === 'string' ? ans : '')}</textarea>
-          <div class="note" style="margin-top:6px">Jawaban esai otomatis tersimpan 1,2 detik setelah berhenti mengetik.</div>
+          <div style="margin-top:6px">
+            <label for="esaiAns" style="display:block;font-size:13px;font-weight:700;color:var(--hd2);margin-bottom:6px">&#9998; Lembar Jawaban Uraian / Esai:</label>
+            <textarea class="esai-box" id="esaiAns" style="font-size:${fontScale}px" placeholder="Ketik jawaban uraian Anda di sini...">${esc(val)}</textarea>
+            <div class="note" style="margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <span>Jawaban esai otomatis tersimpan 1,2 detik setelah berhenti mengetik.</span>
+              <span id="esaiCharCnt">${val.length} karakter</span>
+            </div>
+          </div>
         `;
       }
 
@@ -3605,6 +3671,7 @@ service cloud.firestore {
         if (ta) {
           ta.addEventListener('input', () => {
             examState.rec.jawaban[qKey] = ta.value;
+            if ($('esaiCharCnt')) $('esaiCharCnt').textContent = `${ta.value.length} karakter`;
             renderNavSoal();
             markDirtyAndSave(false);
           });
@@ -3714,7 +3781,7 @@ service cloud.firestore {
       qs.forEach(q => {
         const qk = String(q.no);
         const ans = jawab[qk];
-        const tipe = String(q.tipe || 'PG').toUpperCase();
+        const tipe = resolveQuestionTipe(q);
         if (tipe === 'PG') {
           const w = num(ms.pPG, 2);
           poinMax += w;
@@ -4681,14 +4748,14 @@ service cloud.firestore {
                   ${filtered.length === 0
                     ? `<tr><td colspan="7" class="text-center text-gray-500 py-4">Belum ada soal pada mapel ini.</td></tr>`
                     : filtered.map(({ q, idx }) => {
-                      const img = gUrl(q.img);
+                      const img = validQuestionImgUrl(q.img);
+                      const dispTipe = resolveQuestionTipe(q);
+                      const isAutoEsai = dispTipe === 'ESAI' && normalizeTipeSoal(q.tipe) !== 'ESAI';
                       const isFuture = q.aktif !== false && q.tglAktif && q.tglAktif > today;
                       return `
                         <tr>
                           <td><b>${esc(q.no)}</b>${dupNos.has(String(q.no)) ? '<div class="badge bg-red mt-1">Ganda</div>' : ''}</td>
-                          <td><span class="badge bg-blue">${esc(q.tipe)}</span></td>
-                          <td>
-                            <div class="text-xs text-gray-500">${q.grup ? 'Stimulus: ' + esc(q.grup) : ''}</div>
+                          <td><span class="badge bg-blue">${esc(dispTipe)}</span>${isAutoEsai ? '<div class="badge bg-yel mt-1" title="Tidak ada opsi, otomatis ditampilkan sbg ESAI">Auto ESAI</div>' : ''}</td>
                             <div style="max-width:440px;white-space:pre-wrap;font-size:12.5px">${esc((q.tanya || '').slice(0, 180))}${(q.tanya || '').length > 180 ? '...' : ''}</div>
                             ${img ? `<img src="${esc(img)}" alt="img" style="max-height:54px;border-radius:5px;margin-top:4px;border:1px solid var(--line);cursor:zoom-in" onclick="zoomImgSrc(this.src)" onerror="this.style.display='none'">` : ''}
                           </td>
@@ -4995,7 +5062,7 @@ service cloud.firestore {
         const q = DB.banks[realKey][idx];
         $('sqMapel').value = realKey;
         $('sqNo').value = q.no || 1;
-        $('sqTipe').value = q.tipe || 'PG';
+        $('sqTipe').value = resolveQuestionTipe(q);
         $('sqGrup').value = q.grup || '';
         $('sqTglAktif').value = q.tglAktif || '';
         $('sqAktif').checked = q.aktif !== false;
@@ -5245,14 +5312,6 @@ service cloud.firestore {
       XLSX.writeFile(wb, 'Template_Soal_CBT.xlsx');
     }
 
-    function normalizeTipeSoal(raw) {
-      const t = String(raw || 'PG').trim().toUpperCase();
-      if (t.includes('MCMA') || t.includes('PGK') || t.includes('KOMPLEKS')) return 'MCMA';
-      if (t.includes('KAT') || t.includes('BENAR') || t.includes('BS') || t.includes('TABEL')) return 'KATEGORI';
-      if (t.includes('ESAI') || t.includes('ESSAY') || t.includes('URAIAN')) return 'ESAI';
-      return 'PG';
-    }
-
     async function importSoalExcel(input) {
       const file = input.files && input.files[0];
       if (!file) return;
@@ -5274,9 +5333,16 @@ service cloud.firestore {
           rows.forEach(r => {
             const g = getCol(r, 'Grup', 'Kode', 'IdStimulus', 'ID');
             if (!g) return;
+            const rStimText = {};
+            Object.keys(r).forEach(k => {
+              const nk = normHeader(k);
+              if (!nk.includes('gambar') && !nk.includes('img') && !nk.includes('url') && !nk.includes('grup') && !nk.includes('kode')) {
+                rStimText[k] = r[k];
+              }
+            });
             stimMap[mapelName.toLowerCase()][g] = {
-              stim: getCol(r, 'Stimulus', 'Teks', 'Bacaan', 'Isi', 'Wacana'),
-              stimImg: getCol(r, 'GambarStimulus', 'Gambar', 'Image', 'URLGambar')
+              stim: getCol(rStimText, 'Stimulus', 'Teks', 'Bacaan', 'Isi', 'Wacana'),
+              stimImg: validQuestionImgUrl(getCol(r, 'GambarStimulus', 'Gambar', 'Image', 'URLGambar'))
             };
           });
         });
@@ -5306,7 +5372,7 @@ service cloud.firestore {
             const canonical = existingMapels.find(x => x.trim().toLowerCase() === rawMapel.toLowerCase()) || rawMapel;
             if (!parsedByMapel[canonical]) parsedByMapel[canonical] = [];
 
-            const tipe = normalizeTipeSoal(getCol(r, 'Tipe', 'TipeSoal', 'Jenis', 'JenisSoal'));
+            const rawTipe = normalizeTipeSoal(getCol(r, 'Tipe', 'TipeSoal', 'Jenis', 'JenisSoal'));
             const no = Math.max(1, num(getCol(r, 'No', 'Nomor', 'NoSoal'), parsedByMapel[canonical].length + 1));
             // Gunakan pencocokan persis agar kolom TglAktif tidak salah terbaca sebagai Aktif!
             const aktifRaw = getColExact(r, 'Aktif', 'StatusAktif', 'Tampil', 'IsActive');
@@ -5315,15 +5381,27 @@ service cloud.firestore {
             const tglAktif = parseExcelDateISO(rawTgl);
             const grup = getCol(r, 'Grup', 'GrupStimulus', 'KodeStimulus', 'IdStimulus');
 
-            let stim = getCol(r, 'Stimulus', 'TeksStimulus', 'Bacaan', 'Wacana');
-            let stimImg = getCol(r, 'GambarStimulus', 'ImgStimulus', 'URLStimulus');
+            const rowTextStim = {};
+            const rowNoStimImg = {};
+            Object.keys(r).forEach(k => {
+              const nk = normHeader(k);
+              if (!nk.includes('gambar') && !nk.includes('img') && !nk.includes('url') && !nk.includes('grup') && !nk.includes('kode')) {
+                rowTextStim[k] = r[k];
+              }
+              if (!nk.includes('stimulus')) {
+                rowNoStimImg[k] = r[k];
+              }
+            });
+
+            let stim = getCol(rowTextStim, 'Stimulus', 'TeksStimulus', 'Bacaan', 'Wacana');
+            let stimImg = validQuestionImgUrl(getCol(r, 'GambarStimulus', 'ImgStimulus', 'URLStimulus'));
             const sLookup = stimMap[canonical.toLowerCase()] && grup ? stimMap[canonical.toLowerCase()][grup] : null;
             if (sLookup) {
               if (!stim) stim = sLookup.stim || '';
-              if (!stimImg) stimImg = sLookup.stimImg || '';
+              if (!stimImg) stimImg = validQuestionImgUrl(sLookup.stimImg);
             }
 
-            const img = getCol(r, 'GambarSoal', 'Gambar', 'Img', 'Image', 'URLGambar');
+            const img = validQuestionImgUrl(getCol(rowNoStimImg, 'GambarSoal', 'ImgSoal', 'URLGambarSoal', 'Gambar', 'Img', 'Image', 'URLGambar'));
             const opsi = trimTrailingEmpty([
               getCol(r, 'OpsiA', 'PilihanA', 'Pernyataan1', 'A'),
               getCol(r, 'OpsiB', 'PilihanB', 'Pernyataan2', 'B'),
@@ -5331,6 +5409,8 @@ service cloud.firestore {
               getCol(r, 'OpsiD', 'PilihanD', 'Pernyataan4', 'D'),
               getCol(r, 'OpsiE', 'PilihanE', 'Pernyataan5', 'E')
             ]);
+            // Jika terbaca PG tetapi tidak memiliki opsi sama sekali, otomatis tetapkan sebagai ESAI
+            const tipe = (rawTipe === 'PG' && opsi.length === 0) ? 'ESAI' : rawTipe;
 
             const label = getCol(r, 'LabelKategori', 'Label', 'KolomKategori') || (tipe === 'KATEGORI' ? 'Benar|Salah' : '');
             const kunci = getCol(r, 'Kunci', 'KunciJawaban', 'Jawaban', 'Answer');
@@ -5565,7 +5645,7 @@ service cloud.firestore {
       activeKoreksiKey = key;
       const ms = getMapelCfg(r.mapel);
       const pEsai = num(ms.pEsai, 5);
-      const esais = getQuestionsForRecord(r).filter(q => String(q.tipe || '').toUpperCase() === 'ESAI');
+      const esais = getQuestionsForRecord(r).filter(q => resolveQuestionTipe(q) === 'ESAI');
       $('esaiModalTitle').textContent = `Koreksi Esai — ${r.nama} (${r.mapel})`;
       if (esais.length === 0) {
         $('esaiModalBody').innerHTML = `<div class="note">Tidak ada soal bertipe ESAI pada mata pelajaran ${esc(r.mapel)}.</div>`;
@@ -5661,7 +5741,7 @@ service cloud.firestore {
           : (ans && typeof ans === 'object' ? Object.values(ans).join(', ') : String(ans || '-'));
         return `<tr>
           <td style="border:1px solid #d5bccd;padding:6px;text-align:center">${esc(q.no)}</td>
-          <td style="border:1px solid #d5bccd;padding:6px">${esc(q.tipe)}</td>
+          <td style="border:1px solid #d5bccd;padding:6px">${esc(resolveQuestionTipe(q))}</td>
           <td style="border:1px solid #d5bccd;padding:6px">${esc(q.elemen || '-')}</td>
           <td style="border:1px solid #d5bccd;padding:6px">${esc(ansTxt)}</td>
           <td style="border:1px solid #d5bccd;padding:6px">${esc(q.kunci || '-')}</td>
@@ -5769,7 +5849,7 @@ service cloud.firestore {
         }).sort((a, b) => num(a.no, 0) - num(b.no, 0));
         const qRows = qs.map(q => {
           const qk = String(q.no);
-          const tipe = String(q.tipe || 'PG').toUpperCase();
+          const tipe = resolveQuestionTipe(q);
           const eligibleRs = rs.filter(r => !q.tglAktif || q.tglAktif <= dateISOFromMs(r.startTime));
           let ratioSum = 0;
           let answered = 0;
